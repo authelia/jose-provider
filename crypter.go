@@ -28,8 +28,9 @@ import (
 // Encrypter represents an encrypter which produces an encrypted JWE object.
 type Encrypter interface {
 	Encrypt(plaintext []byte) (*JSONWebEncryption, error)
-	// EncryptWithAuthData encrypts plaintext and authenticates aad along with it. A non-nil aad, even an empty one,
-	// makes CompactSerialize return ErrNotSupported, as only the JSON serialization can carry it (RFC 7516 Section 7).
+	// EncryptWithAuthData encrypts plaintext and authenticates aad along with it. An empty aad is the same as none. Any
+	// other makes CompactSerialize return ErrNotSupported, as only the JSON serialization can carry it (RFC 7516
+	// Section 7).
 	EncryptWithAuthData(plaintext []byte, aad []byte) (*JSONWebEncryption, error)
 	Options() EncrypterOptions
 }
@@ -493,7 +494,12 @@ func (ctx *genericEncrypter) Encrypt(plaintext []byte) (*JSONWebEncryption, erro
 // Implementation of encrypt method producing a JWE object.
 func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWebEncryption, error) {
 	obj := &JSONWebEncryption{}
-	obj.aad = aad
+
+	// RFC 7516 Section 7.2.1: the "aad" member MUST be absent when the value is empty. Keeping an empty value would
+	// authenticate it differently from an absent one, and it can't be recovered from the serialized object.
+	if len(aad) != 0 {
+		obj.aad = aad
+	}
 
 	obj.protected = &rawHeader{}
 	err := obj.protected.set(headerEncryption, ctx.contentAlg)

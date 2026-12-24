@@ -521,8 +521,7 @@ func (obj JSONWebEncryption) CompactSerialize() (string, error) {
 	}
 
 	// RFC 7516 Section 7.1: the compact serialization has no "aad" member, so dropping the value would produce a token
-	// which can never be decrypted. The comparison is with nil, not the length, to match computeAuthData, which
-	// authenticates a non-nil empty value differently from an absent one.
+	// which can never be decrypted. An empty value is never kept, whether the object was encrypted or parsed.
 	if obj.aad != nil {
 		return "", ErrNotSupported
 	}
