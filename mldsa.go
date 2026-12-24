@@ -287,12 +287,6 @@ func (ctx mldsaPublicKeyVerifier) verifyPayload(payload []byte, signature []byte
 	return nil
 }
 
-// mldsaThumbprintTemplate is the JWK Thumbprint input for AKP keys. RFC 9964
-// gives the required members as "alg", "kty" and "pub"; RFC 7638 requires them
-// in lexicographic order with no whitespace. Note that AKP is the only key type
-// in this package whose thumbprint includes "alg".
-const mldsaThumbprintTemplate = `{"alg":"%s","kty":"AKP","pub":"%s"}`
-
 // mldsaThumbprintInput builds the JWK Thumbprint input for an ML-DSA key. A
 // private key thumbprints as its public half.
 func mldsaThumbprintInput(key any) (string, bool, error) {
@@ -320,5 +314,5 @@ func mldsaThumbprintInput(key any) (string, bool, error) {
 		return "", true, ErrUnsupportedKeyType
 	}
 
-	return fmt.Sprintf(mldsaThumbprintTemplate, alg, newBuffer(pub.Bytes()).base64()), true, nil
+	return akpThumbprintInput(string(alg), pub.Bytes()), true, nil
 }

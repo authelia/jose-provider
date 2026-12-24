@@ -9,6 +9,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/hpke"
 	"crypto/rsa"
 	"encoding/base64"
 	mrand "math/rand"
@@ -20,12 +21,13 @@ import (
 var (
 	fuzzHMACKey = []byte("0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF")
 
-	fuzzRSAKey  *rsa.PrivateKey
-	fuzzECKeys  []*ecdsa.PrivateKey
-	fuzzEdKey   ed25519.PrivateKey
-	fuzzKeySet  *jose.JSONWebKeySet
-	fuzzVerify  []any
-	fuzzDecrypt []any
+	fuzzRSAKey   *rsa.PrivateKey
+	fuzzECKeys   []*ecdsa.PrivateKey
+	fuzzEdKey    ed25519.PrivateKey
+	fuzzHPKEKeys []hpke.PrivateKey
+	fuzzKeySet   *jose.JSONWebKeySet
+	fuzzVerify   []any
+	fuzzDecrypt  []any
 )
 
 func init() {
@@ -36,6 +38,11 @@ func init() {
 	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384(), elliptic.P521()} {
 		key, _ := ecdsa.GenerateKey(curve, deterministic)
 		fuzzECKeys = append(fuzzECKeys, key)
+	}
+
+	for _, kem := range []hpke.KEM{hpke.MLKEM768X25519(), hpke.MLKEM768()} {
+		key, _ := kem.DeriveKeyPair(make([]byte, 64))
+		fuzzHPKEKeys = append(fuzzHPKEKeys, key)
 	}
 
 	_, fuzzEdKey, _ = ed25519.GenerateKey(deterministic)
@@ -66,6 +73,8 @@ func init() {
 		fuzzECKeys[0],
 		fuzzECKeys[1],
 		fuzzECKeys[2],
+		fuzzHPKEKeys[0],
+		fuzzHPKEKeys[1],
 	}
 }
 
@@ -99,6 +108,7 @@ func FuzzJWSVerify(f *testing.F) {
 func FuzzJWEDecrypt(f *testing.F) {
 	for _, alg := range []jose.KeyAlgorithm{
 		jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512, jose.A256KW, jose.DIRECT, jose.ECDH_ES, jose.ECDH_ES_A128KW,
+		jose.HPKE_9_KE, jose.HPKE_12_KE,
 	} {
 		for _, enc := range allContentEncryption {
 			var recipient jose.Recipient
@@ -108,6 +118,10 @@ func FuzzJWEDecrypt(f *testing.F) {
 				recipient = jose.Recipient{Algorithm: alg, Key: fuzzRSAKey.Public()}
 			case jose.A256KW:
 				recipient = jose.Recipient{Algorithm: alg, Key: fuzzHMACKey[:32]}
+			case jose.HPKE_9_KE:
+				recipient = jose.Recipient{Algorithm: alg, Key: fuzzHPKEKeys[0].PublicKey()}
+			case jose.HPKE_12_KE:
+				recipient = jose.Recipient{Algorithm: alg, Key: fuzzHPKEKeys[1].PublicKey()}
 			case jose.DIRECT:
 				continue
 			default:

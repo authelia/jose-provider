@@ -120,7 +120,12 @@ func validateKeyEncryptionAlgorithm(algs []jose.KeyAlgorithm) error {
 			jose.ECDH_ES,
 			jose.ECDH_ES_A128KW,
 			jose.ECDH_ES_A192KW,
-			jose.ECDH_ES_A256KW:
+			jose.ECDH_ES_A256KW,
+			jose.HPKE_8_KE,
+			jose.HPKE_9_KE,
+			jose.HPKE_10_KE,
+			jose.HPKE_12_KE,
+			jose.HPKE_13_KE:
 			return fmt.Errorf("asymmetric encryption algorithms not supported for JWT: "+
 				"invalid key encryption algorithm: %s", alg)
 		case jose.PBES2_HS256_A128KW,
