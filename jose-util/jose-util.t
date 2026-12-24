@@ -141,6 +141,15 @@ Generate signing keys in JWK format.
   jwk-enc-oaep512-priv.json
   jwk-enc-oaep512-pub.json
 
+  $ jose-util generate-key --use enc --alg ECDH-ES --size 255 --kid x25519 && ls jwk-enc-x25519-*.json
+  jwk-enc-x25519-priv.json
+  jwk-enc-x25519-pub.json
+
+  $ echo "Lorem ipsum dolor sit amet" |
+  > jose-util encrypt --alg ECDH-ES --enc A128GCM --key jwk-enc-x25519-pub.json |
+  > jose-util decrypt --key jwk-enc-x25519-priv.json
+  Lorem ipsum dolor sit amet
+
   $ jose-util generate-key --use sig --alg RS256 --kid test && ls jwk-sig-test-*.json
   jwk-sig-test-priv.json
   jwk-sig-test-pub.json

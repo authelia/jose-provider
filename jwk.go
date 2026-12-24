@@ -8,6 +8,7 @@ package jose
 import (
 	"bytes"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -73,6 +74,8 @@ type JSONWebKey struct {
 	//  - ed25519.PrivateKey
 	//  - *ecdsa.PublicKey
 	//  - *ecdsa.PrivateKey
+	//  - *ecdh.PublicKey (X25519 only)
+	//  - *ecdh.PrivateKey (X25519 only)
 	//  - *rsa.PublicKey
 	//  - *rsa.PrivateKey
 	//  - *mldsa.PublicKey (requires Go 1.27)
@@ -114,12 +117,16 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 		raw, err = fromEdPublicKey(key)
 	case *ecdsa.PublicKey:
 		raw, err = fromEcPublicKey(key)
+	case *ecdh.PublicKey:
+		raw, err = fromX25519PublicKey(key)
 	case *rsa.PublicKey:
 		raw, err = fromRsaPublicKey(key)
 	case ed25519.PrivateKey:
 		raw, err = fromEdPrivateKey(key)
 	case *ecdsa.PrivateKey:
 		raw, err = fromEcPrivateKey(key)
+	case *ecdh.PrivateKey:
+		raw, err = fromX25519PrivateKey(key)
 	case *rsa.PrivateKey:
 		raw, err = fromRsaPrivateKey(key)
 	case []byte:
@@ -310,7 +317,8 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 			return errors.New("go-jose/go-jose: invalid OKP key, missing crv value")
 		}
 
-		if raw.Crv == "Ed25519" {
+		switch raw.Crv {
+		case "Ed25519":
 			if raw.D != nil {
 				key, err = raw.edPrivateKey()
 				if err != nil {
@@ -319,6 +327,20 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 				keyPub = key.(ed25519.PrivateKey).Public()
 			} else {
 				key, err = raw.edPublicKey()
+				if err != nil {
+					return err
+				}
+				keyPub = key
+			}
+		case crvX25519:
+			if raw.D != nil {
+				key, err = raw.x25519PrivateKey()
+				if err != nil {
+					return err
+				}
+				keyPub = key.(*ecdh.PrivateKey).PublicKey()
+			} else {
+				key, err = raw.x25519PublicKey()
 				if err != nil {
 					return err
 				}
@@ -451,7 +473,7 @@ func (key rawJSONWebKey) checkSupported() error {
 
 		return err
 	case "OKP":
-		if key.Crv != "" && key.Crv != "Ed25519" {
+		if key.Crv != "" && key.Crv != "Ed25519" && key.Crv != crvX25519 {
 			return ErrUnsupportedKeyType
 		}
 
@@ -621,7 +643,7 @@ func checkPublicJWK(data []byte) error {
 			return ErrUnsupportedKeyType
 		}
 	case "OKP":
-		if crv != "Ed25519" {
+		if crv != "Ed25519" && crv != crvX25519 {
 			return ErrUnsupportedKeyType
 		}
 	default:
@@ -656,7 +678,7 @@ func (s *JSONWebKeySet) Key(kid string) []JSONWebKey {
 
 const rsaThumbprintTemplate = `{"e":"%s","kty":"RSA","n":"%s"}`
 const ecThumbprintTemplate = `{"crv":"%s","kty":"EC","x":"%s","y":"%s"}`
-const edThumbprintTemplate = `{"crv":"%s","kty":"OKP","x":"%s"}`
+const okpThumbprintTemplate = `{"crv":"%s","kty":"OKP","x":"%s"}`
 
 // akpThumbprintTemplate is the JWK Thumbprint input for AKP keys. RFC 9964
 // gives the required members as "alg", "kty" and "pub"; RFC 7638 requires them
@@ -716,7 +738,7 @@ func edThumbprintInput(ed ed25519.PublicKey) (string, error) {
 		return "", err
 	}
 
-	return fmt.Sprintf(edThumbprintTemplate, crv,
+	return fmt.Sprintf(okpThumbprintTemplate, crv,
 		newFixedSizeBuffer(ed, ed25519.PublicKeySize).base64()), nil
 }
 
@@ -742,6 +764,14 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 		}
 
 		input, err = ecThumbprintInput(key.Curve, key.X, key.Y)
+	case *ecdh.PublicKey:
+		input, err = x25519ThumbprintInput(key)
+	case *ecdh.PrivateKey:
+		if err = validateX25519PrivateKey(key); err != nil {
+			return nil, err
+		}
+
+		input, err = x25519ThumbprintInput(key.PublicKey())
 	case *rsa.PublicKey:
 		input, err = rsaThumbprintInput(key.N, key.E)
 	case *rsa.PrivateKey:
@@ -788,9 +818,11 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 
 // IsPublic returns true if the JWK represents a public key (not symmetric, not private).
 func (k *JSONWebKey) IsPublic() bool {
-	switch k.Key.(type) {
+	switch key := k.Key.(type) {
 	case *ecdsa.PublicKey, *rsa.PublicKey, ed25519.PublicKey, hpke.PublicKey:
 		return true
+	case *ecdh.PublicKey:
+		return validateX25519PublicKey(key) == nil
 	default:
 		isPublic, ok := mldsaKeyInfo(k.Key)
 		return ok && isPublic
@@ -834,6 +866,11 @@ func (k *JSONWebKey) Public() JSONWebKey {
 			return JSONWebKey{} // returning invalid key
 		}
 		ret.Key = key.Public()
+	case *ecdh.PrivateKey:
+		if validateX25519PrivateKey(key) != nil {
+			return JSONWebKey{} // returning invalid key
+		}
+		ret.Key = key.PublicKey()
 	case hpke.PrivateKey:
 		ret.Key = key.PublicKey()
 	default:
@@ -893,6 +930,10 @@ func (k *JSONWebKey) Valid() bool {
 		if !ecPrivateKeyMatches(key) {
 			return false
 		}
+	case *ecdh.PublicKey:
+		return validateX25519PublicKey(key) == nil
+	case *ecdh.PrivateKey:
+		return validateX25519PrivateKey(key) == nil
 	case *rsa.PublicKey:
 		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) {
 			return false
@@ -1209,6 +1250,8 @@ func checkCertificateKey(key any, cert *x509.Certificate) error {
 		return errors.New("go-jose/go-jose: invalid JWK, a symmetric key cannot have a certificate chain")
 	case *ecdsa.PrivateKey:
 		pub = &key.PublicKey
+	case *ecdh.PrivateKey:
+		pub = key.PublicKey()
 	case *rsa.PrivateKey:
 		pub = &key.PublicKey
 	case ed25519.PrivateKey:

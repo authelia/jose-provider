@@ -6,6 +6,7 @@ package fuzz
 
 import (
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -24,6 +25,7 @@ var (
 	fuzzRSAKey   *rsa.PrivateKey
 	fuzzECKeys   []*ecdsa.PrivateKey
 	fuzzEdKey    ed25519.PrivateKey
+	fuzzXKey     *ecdh.PrivateKey
 	fuzzHPKEKeys []hpke.PrivateKey
 	fuzzKeySet   *jose.JSONWebKeySet
 	fuzzVerify   []any
@@ -46,6 +48,7 @@ func init() {
 	}
 
 	_, fuzzEdKey, _ = ed25519.GenerateKey(deterministic)
+	fuzzXKey, _ = ecdh.X25519().NewPrivateKey(fuzzHMACKey[:32])
 
 	fuzzKeySet = &jose.JSONWebKeySet{
 		Keys: []jose.JSONWebKey{
@@ -73,6 +76,7 @@ func init() {
 		fuzzECKeys[0],
 		fuzzECKeys[1],
 		fuzzECKeys[2],
+		fuzzXKey,
 		fuzzHPKEKeys[0],
 		fuzzHPKEKeys[1],
 	}
@@ -146,6 +150,17 @@ func FuzzJWEDecrypt(f *testing.F) {
 		}
 	}
 
+	for _, alg := range []jose.KeyAlgorithm{jose.ECDH_ES, jose.ECDH_ES_A128KW} {
+		enc, err := jose.NewEncrypter(jose.A128GCM, jose.Recipient{Algorithm: alg, Key: fuzzXKey.PublicKey()}, nil)
+		if err != nil {
+			continue
+		}
+
+		if obj, err := enc.Encrypt([]byte("fuzz")); err == nil {
+			f.Add(obj.FullSerialize())
+		}
+	}
+
 	f.Add("eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..AAAAAAAAAAAAAAAAAAAAAA..AAAAAAAAAAAAAAAAAAAAAA")
 	f.Add("")
 
@@ -170,6 +185,8 @@ func FuzzJWKParse(f *testing.F) {
 	f.Add(`{"kty":"oct","k":"AAAA"}`)
 	f.Add(`{"kty":"EC","crv":"P-256","x":"AA","y":"AA"}`)
 	f.Add(`{"kty":"OKP","crv":"Ed25519","x":"AA"}`)
+	f.Add(`{"kty":"OKP","crv":"X25519","x":"AA"}`)
+	f.Add(`{"kty":"OKP","crv":"X25519","x":"3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08"}`)
 	f.Add(`{"kty":"RSA","n":"AA","e":"AQAB"}`)
 	f.Add(`{"keys":[{"kty":"oct","k":"AAAA"}]}`)
 

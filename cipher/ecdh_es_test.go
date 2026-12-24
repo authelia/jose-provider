@@ -6,8 +6,10 @@
 package josecipher
 
 import (
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/base64"
 	"math/big"
 	"testing"
@@ -104,5 +106,43 @@ func BenchmarkECDHES_256(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		DeriveECDHES("ID", apuData, apvData, bobKey, &aliceKey.PublicKey, 32)
+	}
+}
+
+func TestDeriveECDHESKey(t *testing.T) {
+	bob, err := bobKey.ECDH()
+	require.NoError(t, err)
+	alice, err := aliceKey.PublicKey.ECDH()
+	require.NoError(t, err)
+
+	key, err := DeriveECDHESKey("A128GCM", []byte("Alice"), []byte("Bob"), bob, alice, 16)
+	require.NoError(t, err)
+	assert.Equal(t, DeriveECDHES("A128GCM", []byte("Alice"), []byte("Bob"), bobKey, &aliceKey.PublicKey, 16), key)
+
+	x25519, err := ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	low, err := ecdh.X25519().NewPublicKey(make([]byte, 32))
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name string
+		priv *ecdh.PrivateKey
+		pub  *ecdh.PublicKey
+		size int
+	}{
+		{"ShouldRejectNilPrivateKey", nil, alice, 16},
+		{"ShouldRejectNilPublicKey", bob, nil, 16},
+		{"ShouldRejectZeroValues", &ecdh.PrivateKey{}, &ecdh.PublicKey{}, 16},
+		{"ShouldRejectOtherCurve", x25519, alice, 16},
+		{"ShouldRejectLowOrderPoint", x25519, low, 16},
+		{"ShouldRejectNegativeSize", bob, alice, -1},
+		{"ShouldRejectLargeSize", bob, alice, 1<<16 + 1},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := DeriveECDHESKey("A128GCM", nil, nil, tc.priv, tc.pub, tc.size)
+			assert.Error(t, err)
+		})
 	}
 }
