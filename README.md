@@ -97,10 +97,11 @@ toolchain is rarely a breaking change.
 | `PBES2-HS256+A128KW`, `PBES2-HS384+A192KW`, `PBES2-HS512+A256KW` |    ✅     | [RFC 7518]    | `p2c` of 1,000 to 1,000,000                   |
 | `HPKE-0-KE`, `HPKE-7-KE`                                         |    🧪     | [HPKE JWE]    | P-256                                         |
 | `HPKE-1-KE`, `HPKE-2-KE`                                         |    🧪     | [HPKE JWE]    | P-384 and P-521                               |
+| `HPKE-3-KE`                                                      |    🧪     | [HPKE JWE]    | X25519                                        |
 | `HPKE-8-KE`, `HPKE-9-KE`, `HPKE-10-KE`                           |    🧪     | [HPKE PQ]     | ML-KEM with P-256, X25519 and P-384           |
 | `HPKE-12-KE`, `HPKE-13-KE`                                       |    🧪     | [HPKE PQ]     | ML-KEM-768 and ML-KEM-1024                    |
 | `ECDH-ES` with `X448`                                            |    ❌     | [RFC 8037]    |                                               |
-| `HPKE-3-KE`, `HPKE-5-KE`                                         |    ❌     | [HPKE JWE]    | X25519 and X448                               |
+| `HPKE-5-KE`                                                      |    ❌     | [HPKE JWE]    | X448                                          |
 | `HPKE-0` to `HPKE-7`                                             |    ❌     | [HPKE JWE]    | Integrated encryption                         |
 | `HPKE-8`, `HPKE-9`, `HPKE-10`, `HPKE-12`, `HPKE-13`              |    ❌     | [HPKE PQ]     | Integrated encryption                         |
 

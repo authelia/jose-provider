@@ -19,7 +19,7 @@ type hpkeSuite struct {
 	kdf  hpke.KDF
 	aead hpke.AEAD
 	// postQuantum is set for the algorithms of draft-ietf-jose-hpke-pq-pqt-02, which are quantum-resistant and use AKP
-	// keys. Those of draft-ietf-jose-hpke-encrypt-22 are neither, and use EC keys.
+	// keys. Those of draft-ietf-jose-hpke-encrypt-22 are not, and use EC and OKP keys.
 	postQuantum bool
 }
 
@@ -33,6 +33,8 @@ func getHPKESuite(alg KeyAlgorithm) (hpkeSuite, bool) {
 		return hpkeSuite{kem: hpke.DHKEM(ecdh.P384()), kdf: hpke.HKDFSHA384(), aead: hpke.AES256GCM()}, true
 	case HPKE_2_KE:
 		return hpkeSuite{kem: hpke.DHKEM(ecdh.P521()), kdf: hpke.HKDFSHA512(), aead: hpke.AES256GCM()}, true
+	case HPKE_3_KE:
+		return hpkeSuite{kem: hpke.DHKEM(ecdh.X25519()), kdf: hpke.HKDFSHA256(), aead: hpke.AES128GCM()}, true
 	case HPKE_7_KE:
 		return hpkeSuite{kem: hpke.DHKEM(ecdh.P256()), kdf: hpke.HKDFSHA256(), aead: hpke.AES256GCM()}, true
 	case HPKE_8_KE:
@@ -167,6 +169,20 @@ func newHPKERecipientFromEC(alg KeyAlgorithm, publicKey *ecdsa.PublicKey) (recip
 	return newHPKERecipient(alg, hpkeKey)
 }
 
+// newHPKERecipientFromX25519 creates a recipient for an X25519 public key.
+func newHPKERecipientFromX25519(alg KeyAlgorithm, publicKey *ecdh.PublicKey) (recipientKeyInfo, error) {
+	if err := validateX25519PublicKey(publicKey); err != nil {
+		return recipientKeyInfo{}, err
+	}
+
+	hpkeKey, err := hpke.NewDHKEMPublicKey(publicKey)
+	if err != nil {
+		return recipientKeyInfo{}, fmt.Errorf("go-jose/go-jose: invalid X25519 public key: %w", err)
+	}
+
+	return newHPKERecipient(alg, hpkeKey)
+}
+
 func (ctx *hpkeKeyEncrypter) encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) {
 	suite, err := checkHPKEAlg(alg, ctx.publicKey.KEM())
 	if err != nil {
@@ -266,7 +282,7 @@ func hpkeJWKPublic(k *JSONWebKey) (hpke.PublicKey, bool, error) {
 
 	suite, err := checkHPKEAlg(KeyAlgorithm(k.Algorithm), pub.KEM())
 	if err == nil && !suite.postQuantum {
-		// The JWK of these algorithms is an EC key, which is represented by an *ecdsa.PublicKey or *ecdsa.PrivateKey.
+		// The JWK of these algorithms is an EC or OKP key, which has a crypto/ecdsa or crypto/ecdh key instead.
 		err = ErrUnsupportedKeyType
 	}
 

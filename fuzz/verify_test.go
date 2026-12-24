@@ -150,7 +150,7 @@ func FuzzJWEDecrypt(f *testing.F) {
 		}
 	}
 
-	for _, alg := range []jose.KeyAlgorithm{jose.ECDH_ES, jose.ECDH_ES_A128KW} {
+	for _, alg := range []jose.KeyAlgorithm{jose.ECDH_ES, jose.ECDH_ES_A128KW, jose.HPKE_3_KE} {
 		enc, err := jose.NewEncrypter(jose.A128GCM, jose.Recipient{Algorithm: alg, Key: fuzzXKey.PublicKey()}, nil)
 		if err != nil {
 			continue

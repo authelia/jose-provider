@@ -124,6 +124,7 @@ func validateKeyEncryptionAlgorithm(algs []jose.KeyAlgorithm) error {
 			jose.HPKE_0_KE,
 			jose.HPKE_1_KE,
 			jose.HPKE_2_KE,
+			jose.HPKE_3_KE,
 			jose.HPKE_7_KE,
 			jose.HPKE_8_KE,
 			jose.HPKE_9_KE,

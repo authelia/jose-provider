@@ -153,6 +153,7 @@ const (
 	HPKE_0_KE = KeyAlgorithm("HPKE-0-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-128-GCM
 	HPKE_1_KE = KeyAlgorithm("HPKE-1-KE") // HPKE key encryption using P-384, HKDF-SHA384 and AES-256-GCM
 	HPKE_2_KE = KeyAlgorithm("HPKE-2-KE") // HPKE key encryption using P-521, HKDF-SHA512 and AES-256-GCM
+	HPKE_3_KE = KeyAlgorithm("HPKE-3-KE") // HPKE key encryption using X25519, HKDF-SHA256 and AES-128-GCM
 	HPKE_7_KE = KeyAlgorithm("HPKE-7-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-256-GCM
 )
 

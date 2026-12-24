@@ -395,7 +395,7 @@ func TestValidateKeyEncryptionAlgorithm(t *testing.T) {
 	for _, alg := range []jose.KeyAlgorithm{
 		jose.RSA1_5, jose.RSA_OAEP, jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512,
 		jose.ECDH_ES, jose.ECDH_ES_A128KW, jose.ECDH_ES_A192KW, jose.ECDH_ES_A256KW,
-		jose.HPKE_0_KE, jose.HPKE_1_KE, jose.HPKE_2_KE, jose.HPKE_7_KE,
+		jose.HPKE_0_KE, jose.HPKE_1_KE, jose.HPKE_2_KE, jose.HPKE_3_KE, jose.HPKE_7_KE,
 		jose.HPKE_8_KE, jose.HPKE_9_KE, jose.HPKE_10_KE, jose.HPKE_12_KE, jose.HPKE_13_KE,
 	} {
 		err := validateKeyEncryptionAlgorithm([]jose.KeyAlgorithm{alg})

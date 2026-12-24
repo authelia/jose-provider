@@ -7,6 +7,7 @@ package jose
 import (
 	"bytes"
 	"crypto/ecdh"
+	"crypto/hpke"
 	"errors"
 	"fmt"
 
@@ -141,7 +142,7 @@ type x25519KeyGenerator struct {
 	publicKey *ecdh.PublicKey
 }
 
-// x25519KeyDecrypter recovers a CEK with an X25519 private key and ECDH-ES.
+// x25519KeyDecrypter recovers a CEK with an X25519 private key, using ECDH-ES or HPKE.
 type x25519KeyDecrypter struct {
 	privateKey *ecdh.PrivateKey
 }
@@ -215,6 +216,15 @@ func (ctx *x25519KeyDecrypter) decryptKey(headers rawHeader, recipient *recipien
 
 	if err := validateX25519PrivateKey(ctx.privateKey); err != nil {
 		return nil, err
+	}
+
+	if isHPKE(headers.getAlgorithm()) {
+		hpkeKey, err := hpke.NewDHKEMPrivateKey(ctx.privateKey)
+		if err != nil {
+			return nil, fmt.Errorf("go-jose/go-jose: invalid X25519 private key: %w", err)
+		}
+
+		return (&hpkeKeyDecrypter{privateKey: hpkeKey}).decryptKey(headers, recipient, generator)
 	}
 
 	epk, err := headers.getEPK()
