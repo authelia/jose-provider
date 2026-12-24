@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 Authelia
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Go JOSE
 
 <p>
@@ -114,6 +120,16 @@ toolchain is rarely a breaking change.
 | Nested (signed then encrypted) tokens                                         |    ✅     | [RFC 7519]    |
 | Registered claim validation (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`) |    ✅     | [RFC 7519]    |
 
+## License
+
+This library is licensed under the [Apache License 2.0](LICENSE) and follows the [REUSE] specification, so every file
+states its copyright holders and license.
+
+It is a derivative work of [go-jose], which is also licensed under the Apache License 2.0. The original license is
+retained in [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt), the original copyright holders are listed in
+[LICENSES/Apache-2.0.txt.license](LICENSES/Apache-2.0.txt.license), and their notices are kept in the files they apply
+to.
+
 ## Credits
 
 The gopher mascot is inspired by the Go gopher, designed by [Renée French](https://reneefrench.blogspot.com/) and
@@ -121,6 +137,7 @@ licensed under the [Creative Commons 4.0 Attribution License](https://creativeco
 
 [Authelia]: https://www.authelia.com
 [go-jose]: https://github.com/go-jose/go-jose
+[REUSE]: https://reuse.software
 [RFC 7515]: https://www.rfc-editor.org/rfc/rfc7515
 [RFC 7516]: https://www.rfc-editor.org/rfc/rfc7516
 [RFC 7517]: https://www.rfc-editor.org/rfc/rfc7517

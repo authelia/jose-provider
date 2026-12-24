@@ -1,3 +1,10 @@
+<!--
+SPDX-FileCopyrightText: The Go JOSE Authors
+SPDX-FileCopyrightText: 2026 Authelia
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # JOSE CLI
 
 The `jose-util` command line utility allows for encryption, decryption, signing and verification of JOSE messages. Its

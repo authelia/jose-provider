@@ -1,0 +1,8 @@
+The original license of go-jose (https://github.com/go-jose/go-jose), from which this library was forked at commit
+8d4e64dd6193f330ff4babb4038c99c56974abff.
+
+SPDX-FileCopyrightText: 2014-2019 Square Inc.
+SPDX-FileCopyrightText: 2016 Zbigniew Mandziejewicz
+SPDX-FileCopyrightText: The Go JOSE Authors
+
+SPDX-License-Identifier: Apache-2.0
