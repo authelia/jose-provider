@@ -161,6 +161,24 @@ func FuzzJWEDecrypt(f *testing.F) {
 		}
 	}
 
+	for _, recipient := range []jose.Recipient{
+		{Algorithm: jose.HPKE_0, Key: fuzzECKeys[0].Public()},
+		{Algorithm: jose.HPKE_4, Key: fuzzXKey.PublicKey()},
+	} {
+		enc, err := jose.NewEncrypter("", recipient, nil)
+		if err != nil {
+			continue
+		}
+
+		if obj, err := enc.EncryptWithAuthData([]byte("fuzz"), []byte("aad")); err == nil {
+			f.Add(obj.FullSerialize())
+		}
+
+		if obj, err := enc.Encrypt([]byte("fuzz")); err == nil {
+			f.Add(obj.FullSerialize())
+		}
+	}
+
 	f.Add("eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..AAAAAAAAAAAAAAAAAAAAAA..AAAAAAAAAAAAAAAAAAAAAA")
 	f.Add("")
 

@@ -199,9 +199,16 @@ type Recipient struct {
 }
 
 // NewEncrypter creates an appropriate encrypter based on the key type
+//
+// The HPKE integrated encryption algorithms, such as [HPKE_0], encrypt the plaintext themselves, so enc has to be empty for
+// them. An OpaqueKeyEncrypter cannot be used with them.
 func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions) (Encrypter, error) {
 	if MaxRecipients < 1 {
 		return nil, fmt.Errorf("go-jose/go-jose: too many recipients in JWE; maximum is %d", MaxRecipients)
+	}
+
+	if isIntegratedEncryption(rcpt.Algorithm) {
+		return newIntegratedEncrypter(enc, rcpt, opts)
 	}
 
 	encrypter := &genericEncrypter{
@@ -376,7 +383,7 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 	var recipientInfo recipientKeyInfo
 
 	switch recipient.Algorithm {
-	case DIRECT, ECDH_ES:
+	case DIRECT, ECDH_ES, HPKE_0, HPKE_1, HPKE_2, HPKE_3, HPKE_4, HPKE_7:
 		return fmt.Errorf("go-jose/go-jose: key algorithm '%s' not supported in multi-recipient mode", recipient.Algorithm)
 	}
 
@@ -599,19 +606,45 @@ func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWe
 		obj.recipients[0].header = nil
 	}
 
-	if ctx.compressionAlg != NONE {
-		plaintext, err = compress(ctx.compressionAlg, plaintext)
+	if plaintext, err = obj.completeProtected(ctx.compressionAlg, ctx.extraHeaders, plaintext); err != nil {
+		return nil, err
+	}
+
+	authData, err := obj.computeAuthData()
+	if err != nil {
+		return nil, err
+	}
+
+	parts, err := ctx.cipher.encrypt(cek, authData, plaintext)
+	if err != nil {
+		return nil, err
+	}
+
+	obj.iv = parts.iv
+	obj.ciphertext = parts.ciphertext
+	obj.tag = parts.tag
+
+	return obj, nil
+}
+
+// completeProtected adds the "zip" parameter and the caller's headers to the protected header, which is final once it
+// returns, and compresses the plaintext.
+func (obj *JSONWebEncryption) completeProtected(compressionAlg CompressionAlgorithm, extraHeaders map[HeaderKey]any, plaintext []byte) ([]byte, error) {
+	var err error
+
+	if compressionAlg != NONE {
+		plaintext, err = compress(compressionAlg, plaintext)
 		if err != nil {
 			return nil, err
 		}
 
-		err = obj.protected.set(headerCompression, ctx.compressionAlg)
+		err = obj.protected.set(headerCompression, compressionAlg)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	for k, v := range ctx.extraHeaders {
+	for k, v := range extraHeaders {
 		if _, ok := (*obj.protected)[k]; ok {
 			return nil, fmt.Errorf("%w: %q is determined by the operation and cannot be supplied", ErrReservedHeaderParameter, k)
 		}
@@ -638,21 +671,7 @@ func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWe
 		}
 	}
 
-	authData, err := obj.computeAuthData()
-	if err != nil {
-		return nil, err
-	}
-
-	parts, err := ctx.cipher.encrypt(cek, authData, plaintext)
-	if err != nil {
-		return nil, err
-	}
-
-	obj.iv = parts.iv
-	obj.ciphertext = parts.ciphertext
-	obj.tag = parts.tag
-
-	return obj, nil
+	return plaintext, nil
 }
 
 func (ctx *genericEncrypter) Options() EncrypterOptions {
@@ -711,6 +730,10 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 	}, jwkUseEncryption, jweKeyOps(KeyAlgorithm(recipientHeaders.getString(headerAlgorithm)), false))
 	if err != nil {
 		return nil, err
+	}
+
+	if isIntegratedEncryption(recipientHeaders.getAlgorithm()) {
+		return obj.decryptIntegrated(recipientHeaders, keys)
 	}
 
 	cipher := getContentCipher(recipientHeaders.getEncryption())
@@ -819,6 +842,21 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 
 	if len(obj.recipients) == 0 {
 		return -1, Header{}, nil, errors.New("go-jose/go-jose: no recipients")
+	}
+
+	// An Integrated Encryption algorithm only allows one recipient, and a message with more has been refused.
+	if isIntegratedEncryption(obj.mergedHeaders(&obj.recipients[0]).getAlgorithm()) {
+		plaintext, err := obj.Decrypt(decryptionKey)
+		if err != nil {
+			return -1, Header{}, nil, err
+		}
+
+		header, err := obj.publicHeaders(&obj.recipients[0]).sanitized()
+		if err != nil {
+			return -1, Header{}, nil, fmt.Errorf("go-jose/go-jose: failed to sanitize header: %v", err)
+		}
+
+		return 0, header, plaintext, nil
 	}
 
 	encryption := obj.mergedHeaders(&obj.recipients[0]).getEncryption()

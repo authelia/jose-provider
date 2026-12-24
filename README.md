@@ -98,11 +98,13 @@ toolchain is rarely a breaking change.
 | `HPKE-0-KE`, `HPKE-7-KE`                                         |    🧪     | [HPKE JWE]    | P-256                                         |
 | `HPKE-1-KE`, `HPKE-2-KE`                                         |    🧪     | [HPKE JWE]    | P-384 and P-521                               |
 | `HPKE-3-KE`                                                      |    🧪     | [HPKE JWE]    | X25519                                        |
+| `HPKE-0`, `HPKE-1`, `HPKE-2`, `HPKE-7`                           |    🧪     | [HPKE JWE]    | Integrated; P-256, P-384 and P-521            |
+| `HPKE-3`, `HPKE-4`                                               |    🧪     | [HPKE JWE]    | Integrated; X25519                            |
 | `HPKE-8-KE`, `HPKE-9-KE`, `HPKE-10-KE`                           |    🧪     | [HPKE PQ]     | ML-KEM with P-256, X25519 and P-384           |
 | `HPKE-12-KE`, `HPKE-13-KE`                                       |    🧪     | [HPKE PQ]     | ML-KEM-768 and ML-KEM-1024                    |
 | `ECDH-ES` with `X448`                                            |    ❌     | [RFC 8037]    |                                               |
 | `HPKE-5-KE`                                                      |    ❌     | [HPKE JWE]    | X448                                          |
-| `HPKE-0` to `HPKE-7`                                             |    ❌     | [HPKE JWE]    | Integrated encryption                         |
+| `HPKE-5`, `HPKE-6`                                               |    ❌     | [HPKE JWE]    | X448                                          |
 | `HPKE-8`, `HPKE-9`, `HPKE-10`, `HPKE-12`, `HPKE-13`              |    ❌     | [HPKE PQ]     | Integrated encryption                         |
 
 ### Content Encryption Algorithms (JWE)

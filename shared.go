@@ -157,6 +157,21 @@ const (
 	HPKE_7_KE = KeyAlgorithm("HPKE-7-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-256-GCM
 )
 
+// HPKE integrated encryption algorithms, which encrypt the plaintext itself with HPKE. A JWE using one of them has no
+// content encryption algorithm: NewEncrypter requires it to be empty, and there is only ever one recipient. They are not
+// quantum-resistant.
+//
+// Experimental: these implement draft-ietf-jose-hpke-encrypt-22, whose identifiers are registered with IANA. They may
+// be changed incompatibly, or removed, in any release until the draft is published as an RFC.
+const (
+	HPKE_0 = KeyAlgorithm("HPKE-0") // HPKE integrated encryption using P-256, HKDF-SHA256 and AES-128-GCM
+	HPKE_1 = KeyAlgorithm("HPKE-1") // HPKE integrated encryption using P-384, HKDF-SHA384 and AES-256-GCM
+	HPKE_2 = KeyAlgorithm("HPKE-2") // HPKE integrated encryption using P-521, HKDF-SHA512 and AES-256-GCM
+	HPKE_3 = KeyAlgorithm("HPKE-3") // HPKE integrated encryption using X25519, HKDF-SHA256 and AES-128-GCM
+	HPKE_4 = KeyAlgorithm("HPKE-4") // HPKE integrated encryption using X25519, HKDF-SHA256 and ChaCha20-Poly1305
+	HPKE_7 = KeyAlgorithm("HPKE-7") // HPKE integrated encryption using P-256, HKDF-SHA256 and AES-256-GCM
+)
+
 // Post-quantum key management algorithms, which encrypt the content encryption key with HPKE using SHAKE256 and
 // AES-256-GCM.
 //

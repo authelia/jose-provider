@@ -1510,7 +1510,7 @@ var (
 
 func jweKeyOps(alg KeyAlgorithm, encrypt bool) []string {
 	switch alg {
-	case DIRECT:
+	case DIRECT, HPKE_0, HPKE_1, HPKE_2, HPKE_3, HPKE_4, HPKE_7:
 		if encrypt {
 			return []string{"encrypt"}
 		}
