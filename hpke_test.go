@@ -25,21 +25,33 @@ import (
 
 var hpkeAlgs = []KeyAlgorithm{HPKE_8_KE, HPKE_9_KE, HPKE_10_KE, HPKE_12_KE, HPKE_13_KE}
 
+// hpkeECAlgs are the algorithms which use EC keys, and the curve of each.
+var hpkeECAlgs = []struct {
+	alg   KeyAlgorithm
+	curve elliptic.Curve
+}{
+	{HPKE_0_KE, elliptic.P256()},
+	{HPKE_1_KE, elliptic.P384()},
+	{HPKE_2_KE, elliptic.P521()},
+	{HPKE_7_KE, elliptic.P256()},
+}
+
 var hpkeContentAlgs = []ContentEncryption{A128CBC_HS256, A192CBC_HS384, A256CBC_HS512, A128GCM, A192GCM, A256GCM}
 
 func newHPKETestKey(t *testing.T, alg KeyAlgorithm) hpke.PrivateKey {
 	t.Helper()
 
-	kem, ok := hpkeKEM(alg)
+	suite, ok := getHPKESuite(alg)
 	require.True(t, ok)
 
-	key, err := kem.GenerateKey()
+	key, err := suite.kem.GenerateKey()
 	require.NoError(t, err)
 
 	return key
 }
 
-// hpkeVector is a test vector of draft-ietf-jose-hpke-pq-pqt-02 Appendix A, from the unfolded set it refers to:
+// hpkeVector is a test vector of draft-ietf-jose-hpke-encrypt-22 Appendix A, unfolded, or of
+// draft-ietf-jose-hpke-pq-pqt-02 Appendix A, from the unfolded set it refers to:
 // https://github.com/panva/draft-jose-hpke-pq-pqt/blob/main/examples/jose-vectors.json
 type hpkeVector struct {
 	Alg       KeyAlgorithm    `json:"alg"`
@@ -49,18 +61,32 @@ type hpkeVector struct {
 }
 
 func TestHPKEVectors(t *testing.T) {
-	data, err := os.ReadFile("testdata/hpke-pq-pqt-02.json")
-	require.NoError(t, err)
-
 	var vectors []hpkeVector
-	require.NoError(t, json.Unmarshal(data, &vectors))
-	require.Len(t, vectors, len(hpkeAlgs))
+
+	for _, name := range []string{"testdata/hpke-encrypt-22.json", "testdata/hpke-pq-pqt-02.json"} {
+		data, err := os.ReadFile(name)
+		require.NoError(t, err)
+
+		var set []hpkeVector
+		require.NoError(t, json.Unmarshal(data, &set))
+
+		vectors = append(vectors, set...)
+	}
+
+	algs := make([]KeyAlgorithm, 0, len(hpkeECAlgs)+len(hpkeAlgs))
+	for _, tc := range hpkeECAlgs {
+		algs = append(algs, tc.alg)
+	}
+
+	algs = append(algs, hpkeAlgs...)
+
+	require.Len(t, vectors, len(algs))
 
 	const plaintext = "You can trust us to stick with you through thick and thin"
 
 	for i, vector := range vectors {
 		t.Run(string(vector.Alg), func(t *testing.T) {
-			require.Equal(t, hpkeAlgs[i], vector.Alg)
+			require.Equal(t, algs[i], vector.Alg)
 
 			var key JSONWebKey
 			require.NoError(t, json.Unmarshal(vector.JWK, &key))
@@ -348,4 +374,176 @@ func TestHPKEJWKParseRejects(t *testing.T) {
 	data := fmt.Sprintf(`{"kty":"AKP","alg":"HPKE-12-KE","pub":%q,"priv":%q}`, pub, priv)
 	assert.ErrorContains(t, key.unmarshalJSON([]byte(data), false), "private parameters")
 	assert.NoError(t, key.unmarshalJSON([]byte(data), true))
+}
+
+func newHPKETestECKey(t *testing.T, curve elliptic.Curve) *ecdsa.PrivateKey {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(curve, rand.Reader)
+	require.NoError(t, err)
+
+	return key
+}
+
+func TestHPKEECRoundtrip(t *testing.T) {
+	for _, tc := range hpkeECAlgs {
+		key := newHPKETestECKey(t, tc.curve)
+
+		for _, enc := range hpkeContentAlgs {
+			t.Run(fmt.Sprintf("%s/%s", tc.alg, enc), func(t *testing.T) {
+				recipient := Recipient{Algorithm: tc.alg, Key: JSONWebKey{Key: &key.PublicKey, Algorithm: string(tc.alg), KeyID: "k", Use: "enc"}}
+				encrypter, err := NewEncrypter(enc, recipient, &EncrypterOptions{Compression: DEFLATE})
+				require.NoError(t, err)
+
+				obj, err := encrypter.EncryptWithAuthData([]byte("plaintext"), []byte("aad"))
+				require.NoError(t, err)
+
+				parsed, err := ParseEncryptedJSON(obj.FullSerialize(), []KeyAlgorithm{tc.alg}, []ContentEncryption{enc})
+				require.NoError(t, err)
+				assert.Equal(t, "k", parsed.Header.KeyID)
+				out, err := parsed.Decrypt(key)
+				require.NoError(t, err)
+				assert.Equal(t, "plaintext", string(out))
+
+				obj, err = encrypter.Encrypt([]byte("plaintext"))
+				require.NoError(t, err)
+				compact, err := obj.CompactSerialize()
+				require.NoError(t, err)
+
+				parsed, err = ParseEncryptedCompact(compact, []KeyAlgorithm{tc.alg}, []ContentEncryption{enc})
+				require.NoError(t, err)
+				out, err = parsed.Decrypt(JSONWebKey{Key: key, Algorithm: string(tc.alg)})
+				require.NoError(t, err)
+				assert.Equal(t, "plaintext", string(out))
+
+				_, err = parsed.Decrypt(newHPKETestECKey(t, tc.curve))
+				assert.ErrorIs(t, err, ErrCryptoFailure)
+
+				// A JWK for another algorithm must not decrypt it, although the key is the same.
+				_, err = parsed.Decrypt(JSONWebKey{Key: key, Algorithm: string(ECDH_ES)})
+				assert.Error(t, err)
+			})
+		}
+	}
+}
+
+func TestHPKEECMultiRecipient(t *testing.T) {
+	p256, p384 := newHPKETestECKey(t, elliptic.P256()), newHPKETestECKey(t, elliptic.P384())
+
+	// These algorithms are not quantum-resistant, so they can be combined with the others which are not.
+	recipients := []Recipient{
+		{Algorithm: RSA_OAEP_256, Key: &rsaTestKey.PublicKey, KeyID: "a"},
+		{Algorithm: HPKE_7_KE, Key: &p256.PublicKey, KeyID: "b"},
+		{Algorithm: HPKE_1_KE, Key: &p384.PublicKey, KeyID: "c"},
+	}
+
+	encrypter, err := NewMultiEncrypter(A256GCM, recipients, nil)
+	require.NoError(t, err)
+
+	obj, err := encrypter.Encrypt([]byte("plaintext"))
+	require.NoError(t, err)
+
+	parsed, err := ParseEncryptedJSON(obj.FullSerialize(), []KeyAlgorithm{RSA_OAEP_256, HPKE_7_KE, HPKE_1_KE}, []ContentEncryption{A256GCM})
+	require.NoError(t, err)
+
+	for want, key := range []any{rsaTestKey, p256, p384} {
+		index, _, out, err := parsed.DecryptMulti(key)
+		require.NoError(t, err)
+		assert.Equal(t, want, index)
+		assert.Equal(t, "plaintext", string(out))
+	}
+
+	// They cannot be combined with a post-quantum one.
+	_, err = NewMultiEncrypter(A256GCM, append(recipients[1:2:2], Recipient{Algorithm: HPKE_12_KE, Key: newHPKETestKey(t, HPKE_12_KE).PublicKey()}), nil)
+	assert.ErrorContains(t, err, "not quantum-resistant")
+}
+
+func TestHPKEECEncrypterRejects(t *testing.T) {
+	p224, err := ecdsa.GenerateKey(elliptic.P224(), rand.Reader)
+	require.NoError(t, err)
+
+	key := newHPKETestECKey(t, elliptic.P256())
+
+	for name, recipient := range map[string]Recipient{
+		"OtherCurve":           {Algorithm: HPKE_1_KE, Key: &key.PublicKey},
+		"UnsupportedCurve":     {Algorithm: HPKE_0_KE, Key: &p224.PublicKey},
+		"PostQuantumAlgorithm": {Algorithm: HPKE_8_KE, Key: &key.PublicKey},
+		"IntegratedAlgorithm":  {Algorithm: "HPKE-0", Key: &key.PublicKey},
+		"PrivateKey":           {Algorithm: HPKE_0_KE, Key: key},
+		"NilKey":               {Algorithm: HPKE_0_KE, Key: (*ecdsa.PublicKey)(nil)},
+		"EmptyKey":             {Algorithm: HPKE_0_KE, Key: &ecdsa.PublicKey{}},
+		"NotOnCurve":           {Algorithm: HPKE_0_KE, Key: &ecdsa.PublicKey{Curve: elliptic.P256(), X: key.X, Y: key.X}},
+		"RSAKey":               {Algorithm: HPKE_0_KE, Key: &rsaTestKey.PublicKey},
+		"PostQuantumKey":       {Algorithm: HPKE_0_KE, Key: newHPKETestKey(t, HPKE_8_KE).PublicKey()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewEncrypter(A256GCM, recipient, nil)
+			assert.Error(t, err)
+		})
+	}
+
+	for _, name := range []HeaderKey{"ek", "psk_id"} {
+		_, err := NewEncrypter(A256GCM, Recipient{Algorithm: HPKE_0_KE, Key: &key.PublicKey}, (&EncrypterOptions{}).WithHeader(name, "AAAA"))
+		assert.ErrorIs(t, err, ErrReservedHeaderParameter, "%s", name)
+	}
+}
+
+func TestHPKEECDecryptRejects(t *testing.T) {
+	key := newHPKETestECKey(t, elliptic.P256())
+	encrypter, err := NewEncrypter(A256GCM, Recipient{Algorithm: HPKE_0_KE, Key: &key.PublicKey}, nil)
+	require.NoError(t, err)
+	obj, err := encrypter.Encrypt([]byte("plaintext"))
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name   string
+		key    *ecdsa.PrivateKey
+		modify func(header rawHeader) error
+		err    string
+	}{
+		{"Unmodified", key, func(rawHeader) error { return nil }, ""},
+		{"MissingEK", key, func(h rawHeader) error { delete(h, headerEK); return nil }, "missing ek"},
+		{"ShortEK", key, func(h rawHeader) error { return h.set(headerEK, "AAAA") }, "cryptographic primitive"},
+		{"PSK", key, func(h rawHeader) error { return h.set(headerPSKID, "AAAA") }, "pre-shared key"},
+		// HPKE-7-KE has the same KEM, so only the cipher suite tells the two apart.
+		{"OtherSuite", key, func(h rawHeader) error { return h.set(headerAlgorithm, HPKE_7_KE) }, "cryptographic primitive"},
+		{"OtherCurveAlgorithm", key, func(h rawHeader) error { return h.set(headerAlgorithm, HPKE_1_KE) }, "unsupported algorithm"},
+		{"PostQuantumAlgorithm", key, func(h rawHeader) error { return h.set(headerAlgorithm, HPKE_8_KE) }, "unsupported algorithm"},
+		{"OtherEncryption", key, func(h rawHeader) error { return h.set(headerEncryption, A128CBC_HS256) }, "cryptographic primitive"},
+		{"OtherCurveKey", newHPKETestECKey(t, elliptic.P384()), func(rawHeader) error { return nil }, "unsupported algorithm"},
+		{"EmptyKey", &ecdsa.PrivateKey{}, func(rawHeader) error { return nil }, "invalid EC private key"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			header := obj.mergedHeaders(&obj.recipients[0])
+			require.NoError(t, tc.modify(header))
+
+			_, err := ecDecrypterSigner{privateKey: tc.key}.decryptKey(header, &obj.recipients[0], nil)
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tc.err)
+			}
+		})
+	}
+}
+
+// The keys of these algorithms are EC keys, so they must not have an AKP representation.
+func TestHPKEECIsNotAKP(t *testing.T) {
+	for _, tc := range hpkeECAlgs {
+		t.Run(string(tc.alg), func(t *testing.T) {
+			key := newHPKETestKey(t, tc.alg)
+			jwk := JSONWebKey{Key: key, Algorithm: string(tc.alg)}
+
+			assert.False(t, jwk.Valid())
+			_, err := json.Marshal(jwk)
+			assert.ErrorIs(t, err, ErrUnsupportedKeyType)
+			_, err = jwk.Thumbprint(crypto.SHA256)
+			assert.ErrorIs(t, err, ErrUnsupportedKeyType)
+
+			data := fmt.Sprintf(`{"kty":"AKP","alg":%q,"pub":%q}`, tc.alg, base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()))
+			assert.Error(t, json.Unmarshal([]byte(data), &jwk))
+		})
+	}
 }

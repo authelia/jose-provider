@@ -16,6 +16,12 @@ defined by RFC 9964 and require Go 1.27 or later. On earlier toolchains the
 ML-DSA algorithms are recognized but unusable, and AKP keys fail to parse with
 ErrUnsupportedKeyType.
 
+The HPKE-0-KE, HPKE-1-KE, HPKE-2-KE and HPKE-7-KE key management algorithms use
+HPKE with EC keys. A key should be used with only one of them, and not with other
+algorithms such as ECDH-ES as well. They are experimental: they implement
+draft-ietf-jose-hpke-encrypt-22, which is not yet an RFC, and may change
+incompatibly or be removed in any release.
+
 The HPKE-8-KE, HPKE-9-KE, HPKE-10-KE, HPKE-12-KE and HPKE-13-KE key management
 algorithms provide post-quantum encryption with ML-KEM, alone or combined with an
 elliptic curve, using the keys of the crypto/hpke package. They are experimental:

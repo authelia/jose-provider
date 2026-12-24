@@ -326,7 +326,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 			}
 		}
 	case "AKP":
-		if isHPKE(KeyAlgorithm(raw.Alg)) {
+		if isPostQuantumHPKE(KeyAlgorithm(raw.Alg)) {
 			// crypto/x509 decodes no key of this type, so a chain can never be shown to match.
 			if len(certs) > 0 {
 				return errors.New("go-jose/go-jose: invalid JWK, an HPKE key cannot have a certificate chain")

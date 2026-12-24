@@ -11,6 +11,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/hpke"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1"
@@ -524,8 +525,18 @@ func (ctx ecDecrypterSigner) decryptKey(headers rawHeader, recipient *recipientI
 		return nil, errors.New("go-jose/go-jose: invalid EC private key")
 	}
 
-	if _, err := ctx.privateKey.ECDH(); err != nil {
+	ecdhKey, err := ctx.privateKey.ECDH()
+	if err != nil {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid EC private key: %w", err)
+	}
+
+	if isHPKE(headers.getAlgorithm()) {
+		hpkeKey, err := hpke.NewDHKEMPrivateKey(ecdhKey)
+		if err != nil {
+			return nil, fmt.Errorf("go-jose/go-jose: invalid EC private key: %w", err)
+		}
+
+		return (&hpkeKeyDecrypter{privateKey: hpkeKey}).decryptKey(headers, recipient, generator)
 	}
 
 	epk, err := headers.getEPK()
