@@ -430,7 +430,7 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 		}
 
 		er.setPartyInfo(ctx.apuData, ctx.apvData)
-	case HPKE_0_KE, HPKE_1_KE, HPKE_2_KE, HPKE_7_KE, HPKE_8_KE, HPKE_9_KE, HPKE_10_KE, HPKE_12_KE, HPKE_13_KE:
+	case HPKE_0_KE, HPKE_1_KE, HPKE_2_KE, HPKE_3_KE, HPKE_7_KE, HPKE_8_KE, HPKE_9_KE, HPKE_10_KE, HPKE_12_KE, HPKE_13_KE:
 		// "ek" is an output of the encryption, and "psk_id" would claim a mode which is not implemented.
 		if err = checkExtraHeaders(ctx.extraHeaders, headerEK, headerPSKID); err != nil {
 			return err
@@ -460,6 +460,10 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any) (recipientKeyInfo, er
 
 		return newECDHRecipient(alg, encryptionKey)
 	case *ecdh.PublicKey:
+		if isHPKE(alg) {
+			return newHPKERecipientFromX25519(alg, encryptionKey)
+		}
+
 		return newX25519Recipient(alg, encryptionKey)
 	case hpke.PublicKey:
 		return newHPKERecipient(alg, encryptionKey)

@@ -73,8 +73,12 @@ func TestHPKEVectors(t *testing.T) {
 		vectors = append(vectors, set...)
 	}
 
-	algs := make([]KeyAlgorithm, 0, len(hpkeECAlgs)+len(hpkeAlgs))
+	algs := make([]KeyAlgorithm, 0, len(hpkeECAlgs)+len(hpkeAlgs)+1)
 	for _, tc := range hpkeECAlgs {
+		if tc.alg == HPKE_7_KE {
+			algs = append(algs, HPKE_3_KE)
+		}
+
 		algs = append(algs, tc.alg)
 	}
 
@@ -529,12 +533,12 @@ func TestHPKEECDecryptRejects(t *testing.T) {
 	}
 }
 
-// The keys of these algorithms are EC keys, so they must not have an AKP representation.
-func TestHPKEECIsNotAKP(t *testing.T) {
-	for _, tc := range hpkeECAlgs {
-		t.Run(string(tc.alg), func(t *testing.T) {
-			key := newHPKETestKey(t, tc.alg)
-			jwk := JSONWebKey{Key: key, Algorithm: string(tc.alg)}
+// The keys of these algorithms are EC or OKP keys, so they must not have an AKP representation.
+func TestHPKETraditionalIsNotAKP(t *testing.T) {
+	for _, alg := range []KeyAlgorithm{HPKE_0_KE, HPKE_1_KE, HPKE_2_KE, HPKE_3_KE, HPKE_7_KE} {
+		t.Run(string(alg), func(t *testing.T) {
+			key := newHPKETestKey(t, alg)
+			jwk := JSONWebKey{Key: key, Algorithm: string(alg)}
 
 			assert.False(t, jwk.Valid())
 			_, err := json.Marshal(jwk)
@@ -542,8 +546,114 @@ func TestHPKEECIsNotAKP(t *testing.T) {
 			_, err = jwk.Thumbprint(crypto.SHA256)
 			assert.ErrorIs(t, err, ErrUnsupportedKeyType)
 
-			data := fmt.Sprintf(`{"kty":"AKP","alg":%q,"pub":%q}`, tc.alg, base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()))
+			data := fmt.Sprintf(`{"kty":"AKP","alg":%q,"pub":%q}`, alg, base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()))
 			assert.Error(t, json.Unmarshal([]byte(data), &jwk))
 		})
+	}
+}
+
+func TestHPKEX25519Roundtrip(t *testing.T) {
+	private := newX25519TestKey(t)
+	jwk := JSONWebKey{Key: private, KeyID: "kid", Algorithm: string(HPKE_3_KE), Use: "enc"}
+
+	for _, enc := range hpkeContentAlgs {
+		t.Run(string(enc), func(t *testing.T) {
+			encrypter, err := NewEncrypter(enc, Recipient{Algorithm: HPKE_3_KE, Key: jwk.Public()}, nil)
+			require.NoError(t, err)
+
+			obj, err := encrypter.Encrypt([]byte("plaintext"))
+			require.NoError(t, err)
+			compact, err := obj.CompactSerialize()
+			require.NoError(t, err)
+
+			parsed, err := ParseEncryptedCompact(compact, []KeyAlgorithm{HPKE_3_KE}, []ContentEncryption{enc})
+			require.NoError(t, err)
+			assert.Equal(t, "kid", parsed.Header.KeyID)
+
+			for _, key := range []any{private, jwk, &JSONWebKeySet{Keys: []JSONWebKey{jwk}}} {
+				out, err := parsed.Decrypt(key)
+				require.NoError(t, err, "%T", key)
+				assert.Equal(t, "plaintext", string(out))
+			}
+
+			_, err = parsed.Decrypt(newX25519TestKey(t))
+			assert.ErrorIs(t, err, ErrCryptoFailure)
+			_, err = parsed.Decrypt(newHPKETestECKey(t, elliptic.P256()))
+			assert.Error(t, err)
+			_, err = parsed.Decrypt(JSONWebKey{Key: private, Algorithm: string(ECDH_ES)})
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestHPKEX25519MultiRecipient(t *testing.T) {
+	x25519, ec := newX25519TestKey(t), newHPKETestECKey(t, elliptic.P256())
+
+	recipients := []Recipient{
+		{Algorithm: HPKE_3_KE, Key: x25519.PublicKey()},
+		{Algorithm: ECDH_ES_A128KW, Key: &ec.PublicKey},
+	}
+
+	encrypter, err := NewMultiEncrypter(A256GCM, recipients, nil)
+	require.NoError(t, err)
+	obj, err := encrypter.Encrypt([]byte("plaintext"))
+	require.NoError(t, err)
+
+	for want, key := range []any{x25519, ec} {
+		index, _, out, err := obj.DecryptMulti(key)
+		require.NoError(t, err)
+		assert.Equal(t, want, index)
+		assert.Equal(t, "plaintext", string(out))
+	}
+
+	recipients[1] = Recipient{Algorithm: HPKE_9_KE, Key: newHPKETestKey(t, HPKE_9_KE).PublicKey()}
+	_, err = NewMultiEncrypter(A256GCM, recipients, nil)
+	assert.ErrorContains(t, err, "not quantum-resistant")
+}
+
+func TestHPKEX25519Rejects(t *testing.T) {
+	private := newX25519TestKey(t)
+
+	p256, err := ecdh.P256().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	low, err := ecdh.X25519().NewPublicKey(make([]byte, 32))
+	require.NoError(t, err)
+
+	for name, recipient := range map[string]Recipient{
+		"ShouldRejectNil":                 {Algorithm: HPKE_3_KE, Key: (*ecdh.PublicKey)(nil)},
+		"ShouldRejectZeroValue":           {Algorithm: HPKE_3_KE, Key: &ecdh.PublicKey{}},
+		"ShouldRejectNISTCurve":           {Algorithm: HPKE_0_KE, Key: p256.PublicKey()},
+		"ShouldRejectPrivateKey":          {Algorithm: HPKE_3_KE, Key: private},
+		"ShouldRejectEd25519":             {Algorithm: HPKE_3_KE, Key: ed25519PublicKey},
+		"ShouldRejectECKey":               {Algorithm: HPKE_3_KE, Key: &ecTestKey256.PublicKey},
+		"ShouldRejectECAlgorithm":         {Algorithm: HPKE_0_KE, Key: private.PublicKey()},
+		"ShouldRejectHybridAlgorithm":     {Algorithm: HPKE_9_KE, Key: private.PublicKey()},
+		"ShouldRejectIntegratedAlgorithm": {Algorithm: "HPKE-3", Key: private.PublicKey()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewEncrypter(A256GCM, recipient, nil)
+			assert.Error(t, err)
+		})
+	}
+
+	// A low-order point produces the all-zero shared secret.
+	encrypter, err := NewEncrypter(A256GCM, Recipient{Algorithm: HPKE_3_KE, Key: low}, nil)
+	require.NoError(t, err)
+	_, err = encrypter.Encrypt([]byte("plaintext"))
+	assert.Error(t, err)
+
+	encrypter, err = NewEncrypter(A256GCM, Recipient{Algorithm: HPKE_3_KE, Key: private.PublicKey()}, nil)
+	require.NoError(t, err)
+	obj, err := encrypter.Encrypt([]byte("plaintext"))
+	require.NoError(t, err)
+
+	header := obj.mergedHeaders(&obj.recipients[0])
+	require.NoError(t, header.set(headerEK, newBuffer(low.Bytes())))
+	_, err = (&x25519KeyDecrypter{privateKey: private}).decryptKey(header, &obj.recipients[0], nil)
+	assert.ErrorIs(t, err, ErrCryptoFailure)
+
+	for _, key := range []*ecdh.PrivateKey{nil, {}, p256} {
+		_, err = obj.Decrypt(key)
+		assert.Error(t, err)
 	}
 }
