@@ -12,6 +12,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"math"
@@ -679,6 +680,161 @@ func TestSignerKid(t *testing.T) {
 		Keys: []JSONWebKey{jwk.Public()},
 	})
 	assert.NoError(t, err, "problem verifying with JWKS")
+}
+
+// RFC 7515 Section 4.1.4.
+func TestSignerKidSymmetric(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	payload := []byte("Lorem ipsum dolor sit amet")
+	withKid := (&SignerOptions{}).WithHeader(headerKeyID, "extra")
+
+	testCases := []struct {
+		name     string
+		alg      SignatureAlgorithm
+		key      any
+		opts     *SignerOptions
+		expected string
+	}{
+		{"ShouldWriteKeyIDOfPointer", HS256, &JSONWebKey{Key: key, KeyID: "hk"}, nil, "hk"},
+		{"ShouldWriteKeyIDOfValue", HS256, JSONWebKey{Key: key, KeyID: "hk"}, nil, "hk"},
+		{"ShouldNotWriteEmptyKeyID", HS256, &JSONWebKey{Key: key}, nil, ""},
+		{"ShouldNotWriteKeyIDOfRawKey", HS256, key, nil, ""},
+		{"ShouldWriteOuterKeyIDOfNested", HS256, JSONWebKey{Key: &JSONWebKey{Key: key, KeyID: "inner"}, KeyID: "outer"}, nil, "outer"},
+		{"ShouldNotWriteInnerKeyIDOfNested", HS256, JSONWebKey{Key: JSONWebKey{Key: key, KeyID: "inner"}}, nil, ""},
+		{"ShouldPreferExtraHeader", HS256, &JSONWebKey{Key: key, KeyID: "hk"}, withKid, "extra"},
+		{"ShouldWriteOuterKeyIDOfNestedAsymmetric", ES256, JSONWebKey{Key: &JSONWebKey{Key: ecTestKey256, KeyID: "inner"}, KeyID: "outer"}, nil, "outer"},
+		{"ShouldNotWriteInnerKeyIDOfNestedAsymmetric", ES256, JSONWebKey{Key: JSONWebKey{Key: ecTestKey256, KeyID: "inner"}}, nil, ""},
+		{"ShouldPreferExtraHeaderAsymmetric", ES256, &JSONWebKey{Key: ecTestKey256, KeyID: "ec"}, withKid, "extra"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			signer, err := NewSigner(SigningKey{Algorithm: tc.alg, Key: tc.key}, tc.opts)
+			require.NoError(t, err)
+
+			obj, err := signer.Sign(payload)
+			require.NoError(t, err)
+
+			serialized, err := obj.CompactSerialize()
+			require.NoError(t, err)
+
+			parsed, err := ParseSignedCompact(serialized, []SignatureAlgorithm{tc.alg})
+			require.NoError(t, err)
+
+			_, present := (*parsed.Signatures[0].protected)[headerKeyID]
+			assert.Equal(t, tc.expected != "", present)
+			assert.Equal(t, tc.expected, parsed.Signatures[0].Protected.KeyID)
+
+			if tc.alg != HS256 {
+				return
+			}
+
+			output, err := parsed.Verify(key)
+			require.NoError(t, err)
+			assert.Equal(t, payload, output)
+
+			if tc.expected == "" {
+				return
+			}
+
+			output, err = parsed.Verify(&JSONWebKeySet{Keys: []JSONWebKey{
+				{Key: bytes.Repeat([]byte{1}, 32), KeyID: "other"},
+				{Key: key, KeyID: tc.expected},
+			}})
+			require.NoError(t, err)
+			assert.Equal(t, payload, output)
+		})
+	}
+}
+
+// An HMAC key is a shared secret, so it must never be written to the message it authenticates.
+func TestEmbedJWKNeverEmbedsSymmetricKey(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+
+	testCases := []struct {
+		name     string
+		key      any
+		expected string
+	}{
+		{"ShouldNotEmbedRawKey", key, `{"alg":"HS256"}`},
+		{"ShouldNotEmbedJWKWithoutKeyID", &JSONWebKey{Key: key}, `{"alg":"HS256"}`},
+		{"ShouldNotEmbedJWKPointer", &JSONWebKey{Key: key, KeyID: "hk"}, `{"alg":"HS256","kid":"hk"}`},
+		{"ShouldNotEmbedJWKValue", JSONWebKey{Key: key, KeyID: "hk"}, `{"alg":"HS256","kid":"hk"}`},
+		{"ShouldNotEmbedNestedJWK", JSONWebKey{Key: JSONWebKey{Key: key, KeyID: "inner"}, KeyID: "hk"}, `{"alg":"HS256","kid":"hk"}`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			recipient, err := makeJWSRecipient(HS256, tc.key)
+			require.NoError(t, err)
+			assert.Nil(t, recipient.getPublicKey())
+
+			signer, err := NewSigner(SigningKey{Algorithm: HS256, Key: tc.key}, &SignerOptions{EmbedJWK: true})
+			require.NoError(t, err)
+
+			obj, err := signer.Sign([]byte("payload"))
+			require.NoError(t, err)
+
+			compact, err := obj.CompactSerialize()
+			require.NoError(t, err)
+
+			// The whole header is compared, so neither a "jwk" nor any other parameter can carry the key.
+			protected, err := base64.RawURLEncoding.DecodeString(strings.Split(compact, ".")[0])
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.expected, string(protected))
+			assert.Nil(t, obj.Signatures[0].Header.JSONWebKey)
+
+			for _, output := range []string{compact, obj.FullSerialize(), string(protected)} {
+				assert.NotContains(t, output, `"jwk"`)
+				assert.NotContains(t, output, string(key))
+				assert.NotContains(t, output, base64.RawURLEncoding.EncodeToString(key))
+			}
+		})
+	}
+}
+
+func TestNewMultiSignerWritesKidPerRecipient(t *testing.T) {
+	first, second := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	payload := []byte("Lorem ipsum dolor sit amet")
+	algs := []SignatureAlgorithm{HS256, ES256}
+
+	testCases := []struct {
+		name     string
+		embed    bool
+		expected []string
+	}{
+		{"ShouldWriteEachKeyID", false, []string{"hmac-1", "ec", "hmac-2", ""}},
+		{"ShouldEmbedOnlyAsymmetric", true, []string{"hmac-1", "", "hmac-2", ""}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			signer, err := NewMultiSigner([]SigningKey{
+				{Algorithm: HS256, Key: &JSONWebKey{Key: first, KeyID: "hmac-1"}},
+				{Algorithm: ES256, Key: &JSONWebKey{Key: ecTestKey256, KeyID: "ec"}},
+				{Algorithm: HS256, Key: JSONWebKey{Key: second, KeyID: "hmac-2"}},
+				{Algorithm: HS256, Key: second},
+			}, &SignerOptions{EmbedJWK: tc.embed})
+			require.NoError(t, err)
+
+			obj, err := signer.Sign(payload)
+			require.NoError(t, err)
+
+			parsed, err := ParseSignedJSON(obj.FullSerialize(), algs)
+			require.NoError(t, err)
+			require.Len(t, parsed.Signatures, len(tc.expected))
+
+			for i, kid := range tc.expected {
+				assert.Equal(t, kid, parsed.Signatures[i].Protected.KeyID, "signature %d", i)
+				assert.Equal(t, tc.embed && i == 1, parsed.Signatures[i].Protected.JSONWebKey != nil, "signature %d", i)
+			}
+
+			index, _, output, err := parsed.VerifyMulti(&JSONWebKeySet{Keys: []JSONWebKey{{Key: second, KeyID: "hmac-2"}}})
+			require.NoError(t, err)
+			assert.Equal(t, 2, index)
+			assert.Equal(t, payload, output)
+		})
+	}
 }
 
 func TestEmbedJwk(t *testing.T) {
