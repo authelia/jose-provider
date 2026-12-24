@@ -1502,6 +1502,122 @@ func TestJWKSetMarshalKeysMemberIsAlwaysAnArray(t *testing.T) {
 	}
 }
 
+func TestParseJSONWebKeySet(t *testing.T) {
+	const (
+		x  = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+		ed = `{"kty":"OKP","crv":"Ed25519","kid":"ed","x":"` + x + `"}`
+
+		errPrivate0 = "go-jose/go-jose: invalid JWK Set, key 0: go-jose/go-jose: JWK contains private parameters"
+		errPrivate1 = "go-jose/go-jose: invalid JWK Set, key 1: go-jose/go-jose: JWK contains private parameters"
+		errMissing  = "go-jose/go-jose: invalid JWK Set, keys member is required"
+	)
+
+	marshal := func(key any, kid string) string {
+		data, err := json.Marshal(JSONWebKey{Key: key, KeyID: kid})
+		require.NoError(t, err)
+
+		return string(data)
+	}
+
+	rsaPublic, ecPublic := marshal(&rsaTestKey.PublicKey, "rsa"), marshal(&ecTestKey256.PublicKey, "ec")
+
+	testCases := []struct {
+		name string
+		have string
+		kids []string
+		err  string
+	}{
+		{"ShouldParsePublicKeys", `{"keys":[` + rsaPublic + `,` + ecPublic + `,` + ed + `]}`, []string{"rsa", "ec", "ed"}, ""},
+		{"ShouldParseEmptyKeysMember", `{"keys":[]}`, []string{}, ""},
+		{"ShouldIgnoreAdditionalMembers", `{"keys":[` + ed + `],"other":{"d":"AQ"}}`, []string{"ed"}, ""},
+		{"ShouldKeepKeyWithUnknownAlgorithm", `{"keys":[{"kty":"OKP","crv":"Ed25519","kid":"a","alg":"FUTURE","x":"` + x + `"}]}`, []string{"a"}, ""},
+		{"ShouldTreatNullPrivateMemberAsAbsent", `{"keys":[{"kty":"OKP","crv":"Ed25519","kid":"a","x":"` + x + `","d":null}]}`, []string{"a"}, ""},
+
+		{"ShouldSkipUnknownKeyType", `{"keys":[{"kty":"FUTURE"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipUnknownKeyTypeWithInvalidMembers", `{"keys":[{"kty":"FUTURE","n":"!!","x5c":["@@"]},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipUnknownKeyTypeWithPrivateMemberNames", `{"keys":[{"kty":"FUTURE","d":"AQ","k":"AQ"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipMissingKeyType", `{"keys":[{"d":"AQ"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipKeyTypeWhichIsNotAString", `{"keys":[{"kty":1},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipUnknownECCurveWithPrivateMemberNames", `{"keys":[{"kty":"EC","crv":"secp256k1","x":"AQ","y":"AQ","d":"AQ"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipUnknownOKPCurveWithPrivateMemberNames", `{"keys":[{"kty":"OKP","crv":"X25519","x":"AQ","d":"AQ"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipMissingCurve", `{"keys":[{"kty":"EC","x":"AQ","y":"AQ"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipRSAWithoutRequiredMembers", `{"keys":[{"kty":"RSA","e":"AQAB"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipRSAWithInvalidEncoding", `{"keys":[{"kty":"RSA","n":"!!","e":"AQAB"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipECWithInvalidCoordinates", `{"keys":[{"kty":"EC","crv":"P-256","x":"AQ","y":"AQ"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipOKPWithoutRequiredMembers", `{"keys":[{"kty":"OKP","crv":"Ed25519"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipAKPWithInvalidPublicKey", `{"keys":[{"kty":"AKP","alg":"ML-DSA-44","pub":"AQ"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipSymmetricKeyWithoutKeyMaterial", `{"keys":[{"kty":"oct"},` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipElementsWhichAreNotObjects", `{"keys":[1,"EC",null,[],` + ed + `]}`, []string{"ed"}, ""},
+		{"ShouldSkipUnusableKeyAfterUsableKey", `{"keys":[` + ed + `,{"kty":"FUTURE"}]}`, []string{"ed"}, ""},
+		{"ShouldReturnEmptyKeysIfAllAreSkipped", `{"keys":[{"kty":"A"},{"kty":"B"}]}`, []string{}, ""},
+
+		{"ShouldErrorOnPrivateRSAKey", `{"keys":[` + marshal(rsaTestKey, "") + `]}`, nil, errPrivate0},
+		{"ShouldErrorOnPrivateECKey", `{"keys":[` + marshal(ecTestKey256, "") + `]}`, nil, errPrivate0},
+		{"ShouldErrorOnPrivateOKPKey", `{"keys":[` + marshal(ed25519PrivateKey, "") + `]}`, nil, errPrivate0},
+		{"ShouldErrorOnPrivateAKPKey", `{"keys":[{"kty":"AKP","alg":"ML-DSA-44","pub":"AQ","priv":"AQ"}]}`, nil, errPrivate0},
+		{"ShouldErrorOnSymmetricKey", `{"keys":[{"kty":"oct","k":"AQIDBA"}]}`, nil, errPrivate0},
+		{"ShouldErrorOnMalformedSymmetricKey", `{"keys":[{"kty":"oct","k":1}]}`, nil, errPrivate0},
+		{"ShouldErrorOnPrivateKeyWithMalformedPublicMember", `{"keys":[{"kty":"RSA","n":"!!","e":"AQAB","d":"AQ"}]}`, nil, errPrivate0},
+		{"ShouldErrorOnPrivateKeyWithMalformedOtherMember", `{"keys":[{"kty":"RSA","crv":1,"kid":1,"d":"AQ"}]}`, nil, errPrivate0},
+		{"ShouldErrorOnAdditionalRSAPrimes", `{"keys":[{"kty":"RSA","oth":[]}]}`, nil, errPrivate0},
+		{"ShouldErrorOnPrivateKeyAfterOtherKeys", `{"keys":[{"kty":"FUTURE"},{"kty":"oct","k":"AQ"}]}`, nil, errPrivate1},
+
+		{"ShouldErrorOnAbsentKeysMember", `{}`, nil, errMissing},
+		{"ShouldErrorOnNullKeysMember", `{"keys":null}`, nil, errMissing},
+		{"ShouldErrorOnNull", `null`, nil, errMissing},
+		{"ShouldErrorOnKeysMemberWhichIsNotAnArray", `{"keys":{}}`, nil, "go-jose/go-jose: invalid JWK Set: "},
+		{"ShouldErrorOnArray", `[]`, nil, "go-jose/go-jose: invalid JWK Set: "},
+		{"ShouldErrorOnInvalidJSON", `{"keys":`, nil, "go-jose/go-jose: invalid JWK Set: "},
+		{"ShouldErrorOnTrailingData", `{"keys":[]} {}`, nil, "go-jose/go-jose: invalid JWK Set: "},
+		{"ShouldErrorOnDuplicateKeysMember", `{"keys":[],"keys":[]}`, nil, "duplicate"},
+		{"ShouldErrorOnDuplicateMemberInSet", `{"keys":[],"other":1,"other":2}`, nil, "duplicate"},
+		{"ShouldErrorOnDuplicateMemberInKey", `{"keys":[{"kty":"OKP","kid":"a","kid":"b"}]}`, nil, "duplicate"},
+		{"ShouldErrorOnDuplicateMemberInUnknownKey", `{"keys":[{"kty":"FUTURE","a":1,"a":2}]}`, nil, "duplicate"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, opts := range []*JSONWebKeySetOptions{nil, {}} {
+				set, err := ParseJSONWebKeySet([]byte(tc.have), opts)
+
+				if tc.err != "" {
+					assert.Nil(t, set)
+					assert.ErrorContains(t, err, tc.err)
+
+					continue
+				}
+
+				require.NoError(t, err)
+				require.NotNil(t, set.Keys)
+
+				kids := make([]string, len(set.Keys))
+
+				for i, key := range set.Keys {
+					kids[i] = key.KeyID
+
+					assert.True(t, key.IsPublic())
+				}
+
+				assert.Equal(t, tc.kids, kids)
+			}
+		})
+	}
+}
+
+func TestNewJSONWebKeySet(t *testing.T) {
+	t.Run("ShouldCopyKeys", func(t *testing.T) {
+		keys := []JSONWebKey{{KeyID: "a"}, {KeyID: "b"}}
+		set := NewJSONWebKeySet(keys...)
+		keys[0].KeyID = "changed"
+
+		assert.Equal(t, []JSONWebKey{{KeyID: "a"}, {KeyID: "b"}}, set.Keys)
+	})
+
+	t.Run("ShouldReturnEmptyKeysWithoutArguments", func(t *testing.T) {
+		assert.Equal(t, []JSONWebKey{}, NewJSONWebKeySet().Keys)
+	})
+}
+
 func TestJWKSetKey(t *testing.T) {
 	jwk1 := JSONWebKey{Key: rsaTestKey, KeyID: "ABCDEFG", Algorithm: "foo"}
 	jwk2 := JSONWebKey{Key: rsaTestKey, KeyID: "GFEDCBA", Algorithm: "foo"}

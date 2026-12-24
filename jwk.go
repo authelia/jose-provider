@@ -219,10 +219,13 @@ func (k *JSONWebKey) UnmarshalJSON(data []byte) error {
 	return k.unmarshalJSON(data, true)
 }
 
+// errPrivateKey is returned when a JWK which must be public has private or symmetric key material.
+var errPrivateKey = errors.New("go-jose/go-jose: JWK contains private parameters")
+
 // unmarshalJSON reads a key from its JSON representation.
 //
-// If allowPrivate is false, a JWK with private key material is rejected before any of it is parsed, which makes the
-// function safe for use against untrusted input.
+// If allowPrivate is false, a JWK with private key material is rejected with errPrivateKey before any of it is parsed,
+// which makes the function safe for use against untrusted input.
 func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 	var raw rawJSONWebKey
 	err = json.Unmarshal(data, &raw)
@@ -233,7 +236,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 	if !allowPrivate &&
 		(raw.K != nil || raw.D != nil || raw.P != nil || raw.Q != nil ||
 			raw.Dp != nil || raw.Dq != nil || raw.Qi != nil || raw.Priv != nil) {
-		return errors.New("go-jose/go-jose: JWK contains private parameters")
+		return errPrivateKey
 	}
 
 	if err = checkKeyOps(raw.Use, raw.KeyOps); err != nil {
@@ -453,6 +456,8 @@ func (s JSONWebKeySet) MarshalJSON() ([]byte, error) {
 //
 // A single unusable key therefore does not prevent the remaining keys in the set from being used. Errors which relate
 // to the structure of the set itself, rather than to an individual key, are still returned.
+//
+// Private and symmetric keys are accepted. Use [ParseJSONWebKeySet] for a set from an untrusted source.
 func (s *JSONWebKeySet) UnmarshalJSON(data []byte) (err error) {
 	var raw rawJSONWebKeySet
 
@@ -477,6 +482,112 @@ func (s *JSONWebKeySet) UnmarshalJSON(data []byte) (err error) {
 	}
 
 	s.Keys = keys
+
+	return nil
+}
+
+// JSONWebKeySetOptions changes how [ParseJSONWebKeySet] behaves. There are no options yet, it exists so that they can be
+// added without breaking compatibility.
+type JSONWebKeySetOptions struct{}
+
+// NewJSONWebKeySet returns a JWK Set containing a copy of the given keys.
+func NewJSONWebKeySet(keys ...JSONWebKey) *JSONWebKeySet {
+	return &JSONWebKeySet{Keys: append([]JSONWebKey{}, keys...)}
+}
+
+// ParseJSONWebKeySet parses a JWK Set of public keys. It is safe for use against untrusted input, such as a document
+// fetched from a jwks_uri. The opts may be nil.
+//
+// RFC 7517 Section 5 (JWK Set Format):
+//
+//	Implementations SHOULD ignore JWKs within a JWK Set that use "kty"
+//	(key type) values that are not understood by them, that are missing
+//	required members, or for which values are out of the supported
+//	ranges.
+//
+// Such keys are skipped, as is any element which is not an object, and if every key is skipped the set is empty. The
+// "alg" of an RSA, EC or OKP key is not checked.
+//
+// An error is returned if the input is not an object with a "keys" array, if any object within it has duplicate member
+// names, or if a key with a supported "kty" and "crv" has private or symmetric key material, even if that key is
+// otherwise invalid.
+func ParseJSONWebKeySet(data []byte, opts *JSONWebKeySetOptions) (*JSONWebKeySet, error) {
+	var raw rawJSONWebKeySet
+
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("go-jose/go-jose: invalid JWK Set: %w", err)
+	}
+
+	if raw.Keys == nil {
+		return nil, errors.New("go-jose/go-jose: invalid JWK Set, keys member is required")
+	}
+
+	keys := make([]JSONWebKey, 0, len(raw.Keys))
+
+	for i, rawKey := range raw.Keys {
+		var key JSONWebKey
+
+		err := checkPublicJWK(rawKey)
+		if err == nil {
+			err = key.unmarshalJSON(rawKey, false)
+		}
+
+		if errors.Is(err, errPrivateKey) {
+			return nil, fmt.Errorf("go-jose/go-jose: invalid JWK Set, key %d: %w", i, err)
+		}
+
+		if err != nil {
+			continue
+		}
+
+		keys = append(keys, key)
+	}
+
+	return &JSONWebKeySet{Keys: keys}, nil
+}
+
+// checkPublicJWK returns errPrivateKey if a JWK with a supported "kty" and "crv" has private or symmetric key material,
+// and ErrUnsupportedKeyType if the "kty" or "crv" is not supported, since a member such as "d" is not necessarily
+// private there.
+//
+// Only the presence of the private members is considered, so that key material is reported even if it, or any other
+// member, is malformed.
+func checkPublicJWK(data []byte) error {
+	var members map[string]json.RawMessage
+
+	if err := json.Unmarshal(data, &members); err != nil {
+		return err
+	}
+
+	// A member which is absent or not a string is left empty, which is not a supported value.
+	var kty, crv string
+
+	_ = json.Unmarshal(members["kty"], &kty)
+	_ = json.Unmarshal(members["crv"], &crv)
+
+	switch kty {
+	case "RSA", "oct", "AKP":
+	case "EC":
+		switch crv {
+		case "P-256", "P-384", "P-521":
+		default:
+			return ErrUnsupportedKeyType
+		}
+	case "OKP":
+		if crv != "Ed25519" {
+			return ErrUnsupportedKeyType
+		}
+	default:
+		return ErrUnsupportedKeyType
+	}
+
+	// RFC 7518 Section 6.3.2.7 (oth) is included as it carries the additional prime factors of an RSA key.
+	for _, name := range []string{"k", "d", "p", "q", "dp", "dq", "qi", "oth", "priv"} {
+		// A null member is the same as an absent one, as it is when the key is parsed.
+		if value, ok := members[name]; ok && string(value) != "null" {
+			return errPrivateKey
+		}
+	}
 
 	return nil
 }
