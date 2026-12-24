@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+version = 1
+
+[[annotations]]
+path = "*"
+SPDX-FileCopyrightText = "Authelia"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [".github/logo.svg", "**/testdata/**"]
+SPDX-FileCopyrightText = "Authelia"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "jose-util/jose-util.t"
+SPDX-FileCopyrightText = ["The Go JOSE Authors", "2026 Authelia"]
+SPDX-License-Identifier = "Apache-2.0"

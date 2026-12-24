@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package json is the JSON encoding used for JOSE messages and JWT claims.
 //
 // It is encoding/json/v2 with the strict parsing that version defaults to, and the Go type representations of
