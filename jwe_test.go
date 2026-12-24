@@ -240,6 +240,83 @@ func TestCompactSerialize(t *testing.T) {
 	assert.Error(t, err, "Object with unprotected headers can't be compact serialized")
 }
 
+// TestCompactSerializeAuthData covers RFC 7516 Section 7.1: the compact serialization cannot carry a JWE AAD value, so
+// an object which has one must be refused, and any object which is accepted must still decrypt.
+func TestCompactSerializeAuthData(t *testing.T) {
+	key := []byte("1234567890123456")
+	plaintext := []byte("plaintext")
+	keyAlgs := []KeyAlgorithm{DIRECT}
+	encAlgs := []ContentEncryption{A128GCM}
+
+	encrypter, err := NewEncrypter(A128GCM, Recipient{Algorithm: DIRECT, Key: key}, nil)
+	require.NoError(t, err)
+
+	encrypt := func(aad []byte) func(t *testing.T) *JSONWebEncryption {
+		return func(t *testing.T) *JSONWebEncryption {
+			obj, err := encrypter.EncryptWithAuthData(plaintext, aad)
+			require.NoError(t, err)
+
+			return obj
+		}
+	}
+
+	parse := func(aad []byte, edit func(serialized string) string) func(t *testing.T) *JSONWebEncryption {
+		return func(t *testing.T) *JSONWebEncryption {
+			obj, err := ParseEncryptedJSON(edit(encrypt(aad)(t).FullSerialize()), keyAlgs, encAlgs)
+			require.NoError(t, err)
+
+			return obj
+		}
+	}
+
+	unedited := func(serialized string) string { return serialized }
+	withMember := func(member string) func(serialized string) string {
+		return func(serialized string) string { return "{" + member + "," + serialized[1:] }
+	}
+
+	testCases := []struct {
+		name string
+		obj  func(t *testing.T) *JSONWebEncryption
+		err  error
+	}{
+		{"ShouldSerializeNilAuthData", encrypt(nil), nil},
+		{"ShouldRefuseAuthData", encrypt([]byte("aad")), ErrNotSupported},
+		{"ShouldRefuseEmptyAuthData", encrypt([]byte{}), ErrNotSupported},
+		{"ShouldSerializeParsedWithoutAuthData", parse(nil, unedited), nil},
+		{"ShouldSerializeParsedEmptyAuthData", parse(nil, withMember(`"aad":""`)), nil},
+		{"ShouldSerializeParsedNullAuthData", parse(nil, withMember(`"aad":null`)), nil},
+		{"ShouldRefuseParsedAuthData", parse([]byte("aad"), unedited), ErrNotSupported},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			obj := tc.obj(t)
+
+			// Every object here is a valid one, whether or not the compact serialization can represent it.
+			actual, err := obj.Decrypt(key)
+			require.NoError(t, err)
+			require.Equal(t, plaintext, actual)
+
+			serialized, err := obj.CompactSerialize()
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				assert.Empty(t, serialized)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			parsed, err := ParseEncryptedCompact(serialized, keyAlgs, encAlgs)
+			require.NoError(t, err)
+
+			actual, err = parsed.Decrypt(key)
+			require.NoError(t, err)
+			assert.Equal(t, plaintext, actual)
+		})
+	}
+}
+
 func TestVectorsJWE(t *testing.T) {
 	plaintext := []byte("The true sign of intelligence is not knowledge but imagination.")
 

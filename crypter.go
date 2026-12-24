@@ -28,6 +28,8 @@ import (
 // Encrypter represents an encrypter which produces an encrypted JWE object.
 type Encrypter interface {
 	Encrypt(plaintext []byte) (*JSONWebEncryption, error)
+	// EncryptWithAuthData encrypts plaintext and authenticates aad along with it. A non-nil aad, even an empty one,
+	// makes CompactSerialize return ErrNotSupported, as only the JSON serialization can carry it (RFC 7516 Section 7).
 	EncryptWithAuthData(plaintext []byte, aad []byte) (*JSONWebEncryption, error)
 	Options() EncrypterOptions
 }

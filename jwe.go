@@ -505,9 +505,20 @@ func ParseEncryptedCompact(
 }
 
 // CompactSerialize serializes an object using the compact serialization format.
+//
+// It returns ErrNotSupported if obj cannot be represented in that format, which has room for a single recipient and a
+// protected header but not for unprotected headers or additional authenticated data (RFC 7516 Sections 3.1 and 7.1).
+// Use FullSerialize for an object carrying any of those.
 func (obj JSONWebEncryption) CompactSerialize() (string, error) {
 	if len(obj.recipients) != 1 || obj.unprotected != nil ||
 		obj.protected == nil || obj.recipients[0].header != nil {
+		return "", ErrNotSupported
+	}
+
+	// RFC 7516 Section 7.1: the compact serialization has no "aad" member, so dropping the value would produce a token
+	// which can never be decrypted. The comparison is with nil, not the length, to match computeAuthData, which
+	// authenticates a non-nil empty value differently from an absent one.
+	if obj.aad != nil {
 		return "", ErrNotSupported
 	}
 
