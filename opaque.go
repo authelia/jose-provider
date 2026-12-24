@@ -6,6 +6,7 @@
 package jose
 
 import (
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rsa"
@@ -92,6 +93,9 @@ func checkOpaquePublicKey(pk *JSONWebKey, alg SignatureAlgorithm) error {
 		}
 
 		return validateEd25519PublicKey(key)
+	case *ecdh.PublicKey:
+		// X25519 is a key agreement curve, which no signature algorithm uses.
+		return ErrUnsupportedAlgorithm
 	}
 
 	return nil

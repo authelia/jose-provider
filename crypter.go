@@ -6,6 +6,7 @@
 package jose
 
 import (
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/hpke"
 	"crypto/rsa"
@@ -36,6 +37,11 @@ type contentCipher interface {
 type keyGenerator interface {
 	keySize() int
 	genKey() ([]byte, rawHeader, error)
+}
+
+// partyInfoSetter is a key encrypter which derives its key with ECDH-ES, and so takes the "apu" and "apv" inputs.
+type partyInfoSetter interface {
+	setPartyInfo(apuData, apvData []byte)
 }
 
 // A generic key encrypter
@@ -177,6 +183,7 @@ type Recipient struct {
 	// Key must have one of these types:
 	//  - ed25519.PublicKey
 	//  - *ecdsa.PublicKey
+	//  - *ecdh.PublicKey (X25519 only)
 	//  - *rsa.PublicKey
 	//  - hpke.PublicKey (experimental)
 	//  - *JSONWebKey
@@ -266,18 +273,30 @@ func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions)
 		return encrypter, nil
 	case ECDH_ES:
 		// ECDH-ES (w/o key wrapping) is similar to DIRECT mode
-		keyDSA, ok := rawKey.(*ecdsa.PublicKey)
-		if !ok {
+		var recipientInfo recipientKeyInfo
+
+		switch publicKey := rawKey.(type) {
+		case *ecdsa.PublicKey:
+			encrypter.keyGenerator = ecKeyGenerator{
+				size:      encrypter.cipher.keySize(),
+				algID:     string(enc),
+				apuData:   encrypter.apuData,
+				apvData:   encrypter.apvData,
+				publicKey: publicKey,
+			}
+			recipientInfo, err = newECDHRecipient(rcpt.Algorithm, publicKey)
+		case *ecdh.PublicKey:
+			encrypter.keyGenerator = x25519KeyGenerator{
+				size:      encrypter.cipher.keySize(),
+				algID:     string(enc),
+				apuData:   encrypter.apuData,
+				apvData:   encrypter.apvData,
+				publicKey: publicKey,
+			}
+			recipientInfo, err = newX25519Recipient(rcpt.Algorithm, publicKey)
+		default:
 			return nil, ErrUnsupportedKeyType
 		}
-		encrypter.keyGenerator = ecKeyGenerator{
-			size:      encrypter.cipher.keySize(),
-			algID:     string(enc),
-			apuData:   encrypter.apuData,
-			apvData:   encrypter.apvData,
-			publicKey: keyDSA,
-		}
-		recipientInfo, err := newECDHRecipient(rcpt.Algorithm, keyDSA)
 		if err != nil {
 			return nil, err
 		}
@@ -401,7 +420,7 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 		sr.p2c = recipient.PBES2Count
 		sr.p2s = recipient.PBES2Salt
 	case ECDH_ES_A128KW, ECDH_ES_A192KW, ECDH_ES_A256KW:
-		er, ok := recipientInfo.keyEncrypter.(*ecEncrypterVerifier)
+		er, ok := recipientInfo.keyEncrypter.(partyInfoSetter)
 		if !ok {
 			if len(ctx.apuData) != 0 || len(ctx.apvData) != 0 {
 				return fmt.Errorf("%w: %T cannot apply the apu or apv header parameter", ErrUnsupportedRecipientParameter, recipientInfo.keyEncrypter)
@@ -410,8 +429,7 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 			break
 		}
 
-		er.apuData = ctx.apuData
-		er.apvData = ctx.apvData
+		er.setPartyInfo(ctx.apuData, ctx.apvData)
 	case HPKE_0_KE, HPKE_1_KE, HPKE_2_KE, HPKE_7_KE, HPKE_8_KE, HPKE_9_KE, HPKE_10_KE, HPKE_12_KE, HPKE_13_KE:
 		// "ek" is an output of the encryption, and "psk_id" would claim a mode which is not implemented.
 		if err = checkExtraHeaders(ctx.extraHeaders, headerEK, headerPSKID); err != nil {
@@ -441,6 +459,8 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any) (recipientKeyInfo, er
 		}
 
 		return newECDHRecipient(alg, encryptionKey)
+	case *ecdh.PublicKey:
+		return newX25519Recipient(alg, encryptionKey)
 	case hpke.PublicKey:
 		return newHPKERecipient(alg, encryptionKey)
 	case []byte:
@@ -474,6 +494,10 @@ func newDecrypter(decryptionKey any) (keyDecrypter, error) {
 		}, nil
 	case *ecdsa.PrivateKey:
 		return &ecDecrypterSigner{
+			privateKey: decryptionKey,
+		}, nil
+	case *ecdh.PrivateKey:
+		return &x25519KeyDecrypter{
 			privateKey: decryptionKey,
 		}, nil
 	case hpke.PrivateKey:
@@ -641,6 +665,7 @@ func (ctx *genericEncrypter) Options() EncrypterOptions {
 // The decryptionKey argument must contain a private or symmetric key
 // and must have one of these types:
 //   - *ecdsa.PrivateKey
+//   - *ecdh.PrivateKey (X25519 only)
 //   - *rsa.PrivateKey
 //   - hpke.PrivateKey (experimental)
 //   - *JSONWebKey

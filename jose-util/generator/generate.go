@@ -7,6 +7,7 @@ package generator
 
 import (
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -76,6 +77,9 @@ func NewSigningKey(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, cry
 }
 
 // NewEncryptionKey generates a keypair for corresponding KeyAlgorithm.
+//
+// For the ECDH-ES algorithms bits selects the curve: 256, 384 and 521 are the NIST curves of that size, of which
+// P-256 is the default, and 255 is X25519.
 func NewEncryptionKey(alg jose.KeyAlgorithm, bits int) (crypto.PublicKey, crypto.PrivateKey, error) {
 	switch alg {
 	case jose.RSA1_5, jose.RSA_OAEP, jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512:
@@ -93,6 +97,12 @@ func NewEncryptionKey(alg jose.KeyAlgorithm, bits int) (crypto.PublicKey, crypto
 	case jose.ECDH_ES, jose.ECDH_ES_A128KW, jose.ECDH_ES_A192KW, jose.ECDH_ES_A256KW:
 		var crv elliptic.Curve
 		switch bits {
+		case 255:
+			key, err := ecdh.X25519().GenerateKey(rand.Reader)
+			if err != nil {
+				return nil, nil, err
+			}
+			return key.PublicKey(), key, nil
 		case 0, 256:
 			crv = elliptic.P256()
 		case 384:
@@ -100,7 +110,7 @@ func NewEncryptionKey(alg jose.KeyAlgorithm, bits int) (crypto.PublicKey, crypto
 		case 521:
 			crv = elliptic.P521()
 		default:
-			return nil, nil, errors.New("invalid elliptic curve key size, use one of 256, 384, or 521")
+			return nil, nil, errors.New("invalid elliptic curve key size, use one of 255 (X25519), 256, 384, or 521")
 		}
 		key, err := ecdsa.GenerateKey(crv, rand.Reader)
 		if err != nil {

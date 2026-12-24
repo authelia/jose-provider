@@ -61,6 +61,9 @@ current directory.
     # Generate keys for encryption (for ECDH-ES)
     jose-util generate-key --use enc --alg ECDH-ES+A128KW
 
+    # Generate keys for encryption (for ECDH-ES with X25519)
+    jose-util generate-key --use enc --alg ECDH-ES+A128KW --size 255
+
 ### Encrypt
 
 Takes a plaintext as input, encrypts, and prints the encrypted message.

@@ -436,34 +436,43 @@ func (ctx rsaEncrypterVerifier) verifyPayload(payload []byte, signature []byte, 
 
 // Encrypt the given payload and update the object.
 func (ctx ecEncrypterVerifier) encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) {
+	return ecdhESEncryptKey(cek, alg, func(algID string, size int) keyGenerator {
+		return ecKeyGenerator{
+			size:      size,
+			algID:     algID,
+			apuData:   ctx.apuData,
+			apvData:   ctx.apvData,
+			publicKey: ctx.publicKey,
+		}
+	})
+}
+
+func (ctx *ecEncrypterVerifier) setPartyInfo(apuData, apvData []byte) {
+	ctx.apuData, ctx.apvData = apuData, apvData
+}
+
+// ecdhESEncryptKey encrypts the CEK under a key agreed by the generator which newGenerator returns, for the given
+// AlgorithmID and key size.
+func ecdhESEncryptKey(cek []byte, alg KeyAlgorithm, newGenerator func(algID string, size int) keyGenerator) (recipientInfo, error) {
+	var size int
+
 	switch alg {
 	case ECDH_ES:
 		// ECDH-ES mode doesn't wrap a key, the shared secret is used directly as the key.
 		return recipientInfo{
 			header: &rawHeader{},
 		}, nil
-	case ECDH_ES_A128KW, ECDH_ES_A192KW, ECDH_ES_A256KW:
+	case ECDH_ES_A128KW:
+		size = 16
+	case ECDH_ES_A192KW:
+		size = 24
+	case ECDH_ES_A256KW:
+		size = 32
 	default:
 		return recipientInfo{}, ErrUnsupportedAlgorithm
 	}
 
-	generator := ecKeyGenerator{
-		algID:     string(alg),
-		apuData:   ctx.apuData,
-		apvData:   ctx.apvData,
-		publicKey: ctx.publicKey,
-	}
-
-	switch alg {
-	case ECDH_ES_A128KW:
-		generator.size = 16
-	case ECDH_ES_A192KW:
-		generator.size = 24
-	case ECDH_ES_A256KW:
-		generator.size = 32
-	}
-
-	kek, header, err := generator.genKey()
+	kek, header, err := newGenerator(string(alg), size).genKey()
 	if err != nil {
 		return recipientInfo{}, err
 	}
@@ -560,6 +569,13 @@ func (ctx ecDecrypterSigner) decryptKey(headers rawHeader, recipient *recipientI
 		return nil, errors.New("go-jose/go-jose: invalid public key in epk header")
 	}
 
+	return ecdhESDecryptKey(headers, recipient, generator, func(algID string, apuData, apvData []byte, size int) ([]byte, error) {
+		return josecipher.DeriveECDHES(algID, apuData, apvData, ctx.privateKey, publicKey, size), nil
+	})
+}
+
+// ecdhESDecryptKey recovers the CEK using the key agreement of deriveKey.
+func ecdhESDecryptKey(headers rawHeader, recipient *recipientInfo, generator keyGenerator, deriveKey func(algID string, apuData, apvData []byte, size int) ([]byte, error)) ([]byte, error) {
 	apuData, err := headers.getAPU()
 	if err != nil {
 		return nil, errors.New("go-jose/go-jose: invalid apu header")
@@ -567,10 +583,6 @@ func (ctx ecDecrypterSigner) decryptKey(headers rawHeader, recipient *recipientI
 	apvData, err := headers.getAPV()
 	if err != nil {
 		return nil, errors.New("go-jose/go-jose: invalid apv header")
-	}
-
-	deriveKey := func(algID string, size int) []byte {
-		return josecipher.DeriveECDHES(algID, apuData.bytes(), apvData.bytes(), ctx.privateKey, publicKey, size)
 	}
 
 	var keySize int
@@ -582,7 +594,7 @@ func (ctx ecDecrypterSigner) decryptKey(headers rawHeader, recipient *recipientI
 			return nil, errors.New("go-jose/go-jose: invalid encrypted key: must be empty for ECDH-ES")
 		}
 
-		return deriveKey(string(headers.getEncryption()), generator.keySize()), nil
+		return deriveKey(string(headers.getEncryption()), apuData.bytes(), apvData.bytes(), generator.keySize())
 	case ECDH_ES_A128KW:
 		keySize = 16
 	case ECDH_ES_A192KW:
@@ -598,7 +610,11 @@ func (ctx ecDecrypterSigner) decryptKey(headers rawHeader, recipient *recipientI
 		return nil, errors.New("go-jose/go-jose: missing JWE Encrypted Key")
 	}
 
-	key := deriveKey(string(algorithm), keySize)
+	key, err := deriveKey(string(algorithm), apuData.bytes(), apvData.bytes(), keySize)
+	if err != nil {
+		return nil, err
+	}
+
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
