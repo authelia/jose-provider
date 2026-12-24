@@ -27,6 +27,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math/big"
 	"testing"
@@ -419,46 +420,56 @@ func TestMLDSAParseJWKRejects(t *testing.T) {
 	otherSeed := base64.RawURLEncoding.EncodeToString(mldsaTestKey(t, ML_DSA_44).Bytes())
 
 	for _, tc := range []struct {
-		name string
-		json string
+		name        string
+		json        string
+		unsupported bool
 	}{
 		{
 			"missing alg",
 			fmt.Sprintf(`{"kty":"AKP","pub":%q}`, pub),
+			false,
 		},
 		{
 			"unrecognized alg",
 			fmt.Sprintf(`{"kty":"AKP","alg":"ML-DSA-99","pub":%q}`, pub),
+			true,
 		},
 		{
 			"non ML-DSA alg",
 			fmt.Sprintf(`{"kty":"AKP","alg":"EdDSA","pub":%q}`, pub),
+			true,
 		},
 		{
 			"neither pub nor priv",
 			`{"kty":"AKP","alg":"ML-DSA-44"}`,
+			false,
 		},
 		{
 			"pub length disagrees with alg",
 			fmt.Sprintf(`{"kty":"AKP","alg":"ML-DSA-44","pub":%q}`, pub65),
+			false,
 		},
 		{
 			"priv is not 32 bytes",
 			fmt.Sprintf(`{"kty":"AKP","alg":"ML-DSA-44","pub":%q,"priv":%q}`, pub, pub),
+			false,
 		},
 		{
 			"priv without pub",
 			fmt.Sprintf(`{"kty":"AKP","alg":"ML-DSA-44","priv":%q}`, seed),
+			false,
 		},
 		{
 			"pub disagrees with priv",
 			fmt.Sprintf(`{"kty":"AKP","alg":"ML-DSA-44","pub":%q,"priv":%q}`, pub, otherSeed),
+			false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var key JSONWebKey
 			err := key.UnmarshalJSON([]byte(tc.json))
 			assert.Error(t, err, "UnmarshalJSON accepted %s", tc.name)
+			assert.Equal(t, tc.unsupported, errors.Is(err, ErrUnsupportedKeyType), "error: %v", err)
 		})
 	}
 }

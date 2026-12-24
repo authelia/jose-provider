@@ -2101,8 +2101,95 @@ func TestJWKUnsupportedCurveIsMatchable(t *testing.T) {
 			require.Error(t, err, "UnmarshalJSON accepted an unsupported curve")
 
 			assert.ErrorIs(t, err, ErrUnsupportedEllipticCurve, "error %v does not match ErrUnsupportedEllipticCurve", err)
+			assert.ErrorIs(t, err, ErrUnsupportedKeyType, "error %v does not match ErrUnsupportedKeyType", err)
+			assert.ErrorContains(t, err, "secp256k1")
 		})
 	}
+}
+
+// A consumer of a JWK Set needs to tell a key it cannot use, which RFC 7517 Section 5 says to skip, from a broken one.
+func TestJWKUnsupportedIsDistinctFromMalformed(t *testing.T) {
+	v := new(big.Int).Lsh(big.NewInt(1), uint(MaxRSAModulusBits))
+	largeN := base64.RawURLEncoding.EncodeToString(v.SetBit(v, 0, 1).Bytes())
+
+	const private = "JWK contains private parameters"
+
+	testCases := []struct {
+		name        string
+		raw         string
+		unsupported bool
+		err         string // expected when private keys are allowed
+		publicErr   string // expected when they are not, if different
+	}{
+		{"ShouldReportUnknownKeyType", `{"kty":"FUTURE"}`, true, "unsupported key type", ""},
+		{"ShouldReportUnknownKeyTypeWithD", `{"kty":"FUTURE","d":"AA"}`, true, "unsupported key type", ""},
+		{"ShouldReportUnknownKeyTypeWithBadX5C", `{"kty":"FUTURE","x5c":["AA=="]}`, true, "unsupported key type", ""},
+		{"ShouldReportUnknownKeyTypeWithBadKeyOps", `{"kty":"FUTURE","key_ops":["sign","sign"]}`, true, "unsupported key type", ""},
+		{"ShouldReportUnknownECCurve", `{"kty":"EC","crv":"secp256k1"}`, true, "secp256k1", ""},
+		{"ShouldReportUnknownECCurveWithD", `{"kty":"EC","crv":"secp256k1","d":"AA"}`, true, "secp256k1", ""},
+		{"ShouldReportUnknownECCurveWithBadX5C", `{"kty":"EC","crv":"secp256k1","x5c":["AA=="]}`, true, "secp256k1", ""},
+		{"ShouldReportUnknownOKPCurve", `{"kty":"OKP","crv":"X25519","x":"AA"}`, true, "unsupported key type", ""},
+		{"ShouldReportUnknownOKPCurveWithBadX5C", `{"kty":"OKP","crv":"X25519","x5c":["AA=="]}`, true, "unsupported key type", ""},
+		{"ShouldReportLargeRSAModulus", `{"kty":"RSA","e":"AQAB","n":"` + largeN + `"}`, true, "modulus too large", ""},
+		{"ShouldReportLargeRSAModulusWithD", `{"kty":"RSA","e":"AQAB","d":"AQ","p":"AQ","q":"AQ","n":"` + largeN + `"}`, true, "modulus too large", private},
+		{"ShouldNotMatchMissingKeyType", `{}`, false, "missing json web key type", ""},
+		{"ShouldNotMatchMissingKeyTypeWithD", `{"d":"AA"}`, false, "missing json web key type", private},
+		{"ShouldNotMatchMissingECCurve", `{"kty":"EC","x":"AA","y":"AA"}`, false, "missing crv", ""},
+		{"ShouldNotMatchMissingECCurveWithD", `{"kty":"EC","x":"AA","y":"AA","d":"AA"}`, false, "missing crv", private},
+		{"ShouldNotMatchMalformedEC", `{"kty":"EC","crv":"P-256","x":"AA","y":"AA"}`, false, "wrong length for x", ""},
+		{"ShouldNotMatchMalformedECWithD", `{"kty":"EC","crv":"P-256","d":"AA"}`, false, "missing", private},
+		{"ShouldNotMatchMissingOKPCurve", `{"kty":"OKP","x":"AA"}`, false, "missing crv", ""},
+		{"ShouldNotMatchMissingOKPCurveWithD", `{"kty":"OKP","x":"AA","d":"AA"}`, false, "missing crv", private},
+		{"ShouldNotMatchMalformedOKP", `{"kty":"OKP","crv":"Ed25519"}`, false, "missing x", ""},
+		{"ShouldNotMatchMalformedOKPWithD", `{"kty":"OKP","crv":"Ed25519","d":"AA"}`, false, "missing X", private},
+		{"ShouldNotMatchMalformedRSA", `{"kty":"RSA"}`, false, "missing n/e", ""},
+		{"ShouldNotMatchMalformedRSAWithP", `{"kty":"RSA","p":"AQ"}`, false, "missing n/e", private},
+		{"ShouldNotMatchMalformedOct", `{"kty":"oct"}`, false, "go-jose", ""},
+		{"ShouldNotMatchOctWithEmptyK", `{"kty":"oct","k":""}`, false, "go-jose", private},
+		{"ShouldNotMatchBadX5C", `{"kty":"RSA","x5c":["AA=="]}`, false, "x5c", ""},
+		{"ShouldNotMatchBadKeyOps", `{"kty":"RSA","key_ops":["sign","sign"]}`, false, "key_ops", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, allowPrivate := range []bool{true, false} {
+				want, unsupported := tc.err, tc.unsupported
+
+				if !allowPrivate && tc.publicErr != "" {
+					want, unsupported = tc.publicErr, false
+				}
+
+				var jwk JSONWebKey
+
+				err := jwk.unmarshalJSON([]byte(tc.raw), allowPrivate)
+				require.ErrorContains(t, err, want, "allowPrivate=%t", allowPrivate)
+				assert.Equal(t, unsupported, errors.Is(err, ErrUnsupportedKeyType), "allowPrivate=%t: %v", allowPrivate, err)
+				assert.Nil(t, jwk.Key)
+			}
+		})
+	}
+}
+
+func TestJWKPrivateKeyRejectedWhenNotAllowed(t *testing.T) {
+	for _, key := range []any{ecTestKey256, rsaTestKey, ed25519PrivateKey, []byte("symmetric")} {
+		t.Run(fmt.Sprintf("ShouldReject%T", key), func(t *testing.T) {
+			raw, err := (JSONWebKey{Key: key}).MarshalJSON()
+			require.NoError(t, err)
+
+			var jwk JSONWebKey
+
+			err = jwk.unmarshalJSON(raw, false)
+			require.ErrorContains(t, err, "JWK contains private parameters")
+			assert.NotErrorIs(t, err, ErrUnsupportedKeyType)
+			assert.Nil(t, jwk.Key)
+		})
+	}
+}
+
+func TestMarshalUnsupportedCurveIsMatchable(t *testing.T) {
+	_, err := (JSONWebKey{Key: &ecdsa.PublicKey{Curve: elliptic.P224(), X: big.NewInt(1), Y: big.NewInt(1)}}).MarshalJSON()
+	assert.ErrorIs(t, err, ErrUnsupportedEllipticCurve)
+	assert.ErrorIs(t, err, ErrUnsupportedKeyType)
 }
 
 // A JWK with empty "n" and "e" members parses into a zero modulus and a zero
