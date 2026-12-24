@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -86,10 +87,13 @@ func TestSignPayloadRejectsMalformedECDSASignature(t *testing.T) {
 
 	for name, sig := range testCases {
 		t.Run(name, func(t *testing.T) {
-			signer := Opaque(derSigner{key: key, sig: sig})
+			signer := derSigner{key: key, sig: sig}
 
-			_, err := signer.SignPayload([]byte("payload"), jose.ES256)
+			_, err := Opaque(signer).SignPayload([]byte("payload"), jose.ES256)
 			assert.Error(t, err, "SignPayload accepted a malformed signature")
+
+			_, err = Opaque(derMessageSigner{signer}).SignPayload([]byte("payload"), jose.ES256)
+			assert.Error(t, err, "SignPayload accepted a malformed signature from a MessageSigner")
 		})
 	}
 }
@@ -336,4 +340,189 @@ func (s derSigner) Public() crypto.PublicKey {
 
 func (s derSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
 	return s.sig, nil
+}
+
+type derMessageSigner struct {
+	derSigner
+}
+
+func (s derMessageSigner) SignMessage(rand io.Reader, msg []byte, opts crypto.SignerOpts) ([]byte, error) {
+	return s.sig, nil
+}
+
+// signerOptsTestCase is an algorithm and the options a signer has to be given for it.
+type signerOptsTestCase struct {
+	name string
+	alg  jose.SignatureAlgorithm
+	opts crypto.SignerOpts
+}
+
+func pssOptions(hash crypto.Hash) *rsa.PSSOptions {
+	return &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash, Hash: hash}
+}
+
+var signerOptsTestCases = []signerOptsTestCase{
+	{"ShouldSignRS256", jose.RS256, crypto.SHA256},
+	{"ShouldSignRS384", jose.RS384, crypto.SHA384},
+	{"ShouldSignRS512", jose.RS512, crypto.SHA512},
+	{"ShouldSignPS256", jose.PS256, pssOptions(crypto.SHA256)},
+	{"ShouldSignPS384", jose.PS384, pssOptions(crypto.SHA384)},
+	{"ShouldSignPS512", jose.PS512, pssOptions(crypto.SHA512)},
+	{"ShouldSignES256", jose.ES256, crypto.SHA256},
+	{"ShouldSignES384", jose.ES384, crypto.SHA384},
+	{"ShouldSignES512", jose.ES512, crypto.SHA512},
+	{"ShouldSignEdDSA", jose.EdDSA, crypto.Hash(0)},
+	{"ShouldSignEd25519", jose.Ed25519, crypto.Hash(0)},
+}
+
+func TestOpaqueGivesAMessageSignerTheMessage(t *testing.T) {
+	for _, tc := range signerOptsTestCases {
+		t.Run(tc.name, func(t *testing.T) {
+			key, verificationKey := generateSigningTestKey(tc.alg)
+
+			testMessageSigner(t, tc, key.(crypto.Signer), verificationKey)
+		})
+	}
+}
+
+func TestOpaqueGivesASignerTheDigest(t *testing.T) {
+	for _, tc := range signerOptsTestCases {
+		t.Run(tc.name, func(t *testing.T) {
+			key, verificationKey := generateSigningTestKey(tc.alg)
+
+			testDigestSigner(t, tc, key.(crypto.Signer), verificationKey)
+		})
+	}
+}
+
+func TestSignPayloadReturnsTheErrorOfTheSigner(t *testing.T) {
+	for _, tc := range signerOptsTestCases {
+		t.Run(tc.name, func(t *testing.T) {
+			key, _ := generateSigningTestKey(tc.alg)
+
+			testSignerError(t, tc, key.(crypto.Signer))
+		})
+	}
+}
+
+// testMessageSigner checks that a crypto.MessageSigner is given the unhashed signing input, and never a digest.
+func testMessageSigner(t *testing.T, tc signerOptsTestCase, key crypto.Signer, verificationKey any) {
+	t.Helper()
+
+	signer := &recordingMessageSigner{recordingSigner{Signer: key}, t}
+	input := signAndVerify(t, tc.alg, signer, verificationKey)
+
+	assert.Equal(t, 1, signer.calls)
+	assert.Equal(t, input, string(signer.input))
+	assert.Equal(t, tc.opts, signer.opts)
+}
+
+// testDigestSigner checks that a signer which is only a crypto.Signer is given the digest of the signing input, or the
+// signing input itself if the algorithm does not pre-hash it.
+func testDigestSigner(t *testing.T, tc signerOptsTestCase, key crypto.Signer, verificationKey any) {
+	t.Helper()
+
+	signer := &recordingSigner{Signer: key}
+	expected := []byte(signAndVerify(t, tc.alg, signer, verificationKey))
+
+	if hash := tc.opts.HashFunc(); hash != 0 {
+		hasher := hash.New()
+		hasher.Write(expected)
+		expected = hasher.Sum(nil)
+	}
+
+	assert.Equal(t, 1, signer.calls)
+	assert.Equal(t, expected, signer.input)
+	assert.Equal(t, tc.opts, signer.opts)
+}
+
+// testSignerError checks that the error of either kind of signer is returned.
+func testSignerError(t *testing.T, tc signerOptsTestCase, key crypto.Signer) {
+	t.Helper()
+
+	errSigner := errors.New("signer unavailable")
+
+	for _, signer := range []crypto.Signer{
+		&recordingSigner{Signer: key, err: errSigner},
+		&recordingMessageSigner{recordingSigner{Signer: key, err: errSigner}, t},
+	} {
+		out, err := Opaque(signer).SignPayload([]byte("payload"), tc.alg)
+		require.ErrorIs(t, err, errSigner, "%T", signer)
+		assert.Empty(t, out, "%T", signer)
+	}
+}
+
+// signAndVerify signs and verifies a JWS, and returns its signing input.
+func signAndVerify(t *testing.T, alg jose.SignatureAlgorithm, key crypto.Signer, verificationKey any) string {
+	t.Helper()
+
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: Opaque(key)}, nil)
+	require.NoError(t, err)
+
+	payload := []byte("Lorem ipsum dolor sit amet")
+
+	obj, err := signer.Sign(payload)
+	require.NoError(t, err)
+
+	msg, err := obj.CompactSerialize()
+	require.NoError(t, err)
+
+	parsed, err := jose.ParseSigned(msg, []jose.SignatureAlgorithm{alg})
+	require.NoError(t, err)
+
+	out, err := parsed.Verify(verificationKey)
+	require.NoError(t, err)
+	assert.Equal(t, payload, out)
+
+	return msg[:strings.LastIndexByte(msg, '.')]
+}
+
+// recordingSigner is a crypto.Signer which records what it was asked to sign, and fails with err if it is set.
+type recordingSigner struct {
+	crypto.Signer
+
+	err   error
+	calls int
+	input []byte
+	opts  crypto.SignerOpts
+}
+
+func (s *recordingSigner) record(input []byte, opts crypto.SignerOpts) {
+	s.calls++
+	s.input = bytes.Clone(input)
+	s.opts = opts
+}
+
+func (s *recordingSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	s.record(digest, opts)
+
+	if s.err != nil {
+		return nil, s.err
+	}
+
+	return s.Signer.Sign(rand, digest, opts)
+}
+
+// recordingMessageSigner is a crypto.MessageSigner which, like a remote signer that only accepts the whole message,
+// can't sign a digest. Being asked to fails the test.
+type recordingMessageSigner struct {
+	recordingSigner
+
+	t *testing.T
+}
+
+func (s *recordingMessageSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	s.t.Error("Sign was called on a crypto.MessageSigner")
+
+	return nil, errors.New("recordingMessageSigner: Sign unexpectedly called")
+}
+
+func (s *recordingMessageSigner) SignMessage(rand io.Reader, msg []byte, opts crypto.SignerOpts) ([]byte, error) {
+	s.record(msg, opts)
+
+	if s.err != nil {
+		return nil, s.err
+	}
+
+	return crypto.SignMessage(s.Signer, rand, msg, opts)
 }

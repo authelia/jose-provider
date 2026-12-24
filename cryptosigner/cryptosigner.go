@@ -37,6 +37,12 @@ import (
 )
 
 // Opaque creates an OpaqueSigner from a "crypto".Signer
+//
+// Signing goes through "crypto".SignMessage. A signer which also implements "crypto".MessageSigner is given the message
+// itself, the JWS signing input, and has to do any hashing the options ask for; its Sign method is not called. This
+// allows for signers which can't accept a digest computed by the caller, such as some remote signing APIs. Any other
+// signer has its Sign method called with the digest of the message, or with the message itself for the algorithms which
+// do not pre-hash it, which are EdDSA, Ed25519, and ML-DSA.
 func Opaque(s crypto.Signer) jose.OpaqueSigner {
 	pk := &jose.JSONWebKey{
 		Key: s.Public(),
@@ -102,28 +108,19 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 		return nil, jose.ErrUnsupportedAlgorithm
 	}
 
-	var hashed []byte
-	if hash != crypto.Hash(0) {
-		hasher := hash.New()
-		if _, err := hasher.Write(payload); err != nil {
-			return nil, err
-		}
-		hashed = hasher.Sum(nil)
-	}
-
 	var (
 		out []byte
 		err error
 	)
 	switch alg {
 	case jose.EdDSA, jose.Ed25519:
-		out, err = s.signer.Sign(s.rand, payload, crypto.Hash(0))
+		out, err = crypto.SignMessage(s.signer, s.rand, payload, crypto.Hash(0))
 	case jose.ML_DSA_44, jose.ML_DSA_65, jose.ML_DSA_87:
 		algs, ok := mldsaAlgs(s.signer.Public())
 		if !ok || len(algs) != 1 || algs[0] != alg {
 			return nil, jose.ErrUnsupportedAlgorithm
 		}
-		out, err = s.signer.Sign(s.rand, payload, crypto.Hash(0))
+		out, err = crypto.SignMessage(s.signer, s.rand, payload, crypto.Hash(0))
 	case jose.ES256, jose.ES384, jose.ES512:
 		var byteLen int
 		switch alg {
@@ -135,7 +132,7 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 			byteLen = 66
 		}
 		var b []byte
-		b, err = s.signer.Sign(s.rand, hashed, hash)
+		b, err = crypto.SignMessage(s.signer, s.rand, payload, hash)
 		if err != nil {
 			return nil, err
 		}
@@ -165,9 +162,9 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 		sig.R.FillBytes(out[:byteLen])
 		sig.S.FillBytes(out[byteLen:])
 	case jose.RS256, jose.RS384, jose.RS512:
-		out, err = s.signer.Sign(s.rand, hashed, hash)
+		out, err = crypto.SignMessage(s.signer, s.rand, payload, hash)
 	case jose.PS256, jose.PS384, jose.PS512:
-		out, err = s.signer.Sign(s.rand, hashed, &rsa.PSSOptions{
+		out, err = crypto.SignMessage(s.signer, s.rand, payload, &rsa.PSSOptions{
 			SaltLength: rsa.PSSSaltLengthEqualsHash,
 			Hash:       hash,
 		})

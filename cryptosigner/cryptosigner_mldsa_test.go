@@ -67,6 +67,26 @@ func TestMLDSAOpaqueRoundtrip(t *testing.T) {
 	}
 }
 
+func TestMLDSAOpaqueSignerInput(t *testing.T) {
+	for _, tc := range []struct {
+		signerOptsTestCase
+		params mldsa.Parameters
+	}{
+		{signerOptsTestCase{"ShouldSignMLDSA44", jose.ML_DSA_44, crypto.Hash(0)}, mldsa.MLDSA44()},
+		{signerOptsTestCase{"ShouldSignMLDSA65", jose.ML_DSA_65, crypto.Hash(0)}, mldsa.MLDSA65()},
+		{signerOptsTestCase{"ShouldSignMLDSA87", jose.ML_DSA_87, crypto.Hash(0)}, mldsa.MLDSA87()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key, err := mldsa.GenerateKey(tc.params)
+			require.NoError(t, err)
+
+			testMessageSigner(t, tc.signerOptsTestCase, key, key.PublicKey())
+			testDigestSigner(t, tc.signerOptsTestCase, key, key.PublicKey())
+			testSignerError(t, tc.signerOptsTestCase, key)
+		})
+	}
+}
+
 func TestMLDSAOpaqueRejectsMismatchedAlg(t *testing.T) {
 	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
 	require.NoError(t, err, "GenerateKey")
