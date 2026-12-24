@@ -74,13 +74,13 @@ toolchain is rarely a breaking change.
 |:-----------------------------------------------------------------|:---------:|:--------------|:----------------------------------------------|
 | `RSA1_5`                                                         |    ✅     | [RFC 7518]    | RSA modulus of at least 2048 bits             |
 | `RSA-OAEP`, `RSA-OAEP-256`                                       |    ✅     | [RFC 7518]    | RSA modulus of at least 2048 bits             |
+| `RSA-OAEP-384`, `RSA-OAEP-512`                                   |    ✅     | [WebCrypto]   | RSA modulus of at least 2048 bits             |
 | `A128KW`, `A192KW`, `A256KW`                                     |    ✅     | [RFC 7518]    |                                               |
 | `A128GCMKW`, `A192GCMKW`, `A256GCMKW`                            |    ✅     | [RFC 7518]    |                                               |
 | `dir`                                                            |    ✅     | [RFC 7518]    | Single recipient only                         |
 | `ECDH-ES`                                                        |    ✅     | [RFC 7518]    | P-256, P-384 and P-521; single recipient only |
 | `ECDH-ES+A128KW`, `ECDH-ES+A192KW`, `ECDH-ES+A256KW`             |    ✅     | [RFC 7518]    | P-256, P-384 and P-521                        |
 | `PBES2-HS256+A128KW`, `PBES2-HS384+A192KW`, `PBES2-HS512+A256KW` |    ✅     | [RFC 7518]    | `p2c` of 1,000 to 1,000,000                   |
-| `RSA-OAEP-384`, `RSA-OAEP-512`                                   |    ❌     |               |                                               |
 | `ECDH-ES` with `X25519` or `X448`                                |    ❌     | [RFC 8037]    |                                               |
 
 ### Content Encryption Algorithms (JWE)
@@ -133,3 +133,4 @@ licensed under the [Creative Commons 4.0 Attribution License](https://creativeco
 [RFC 8812]: https://www.rfc-editor.org/rfc/rfc8812
 [RFC 9864]: https://www.rfc-editor.org/rfc/rfc9864
 [RFC 9964]: https://www.rfc-editor.org/rfc/rfc9964
+[WebCrypto]: https://www.w3.org/TR/WebCryptoAPI/
