@@ -311,6 +311,8 @@ func TestParseSignedAndEncryptedAcceptsAsymmetricKeyAlgorithms(t *testing.T) {
 	}{
 		{alg: jose.RSA_OAEP, encKey: &testPrivRSAKey1.PublicKey, decKey: testPrivRSAKey1},
 		{alg: jose.RSA_OAEP_256, encKey: &testPrivRSAKey1.PublicKey, decKey: testPrivRSAKey1},
+		{alg: jose.RSA_OAEP_384, encKey: &testPrivRSAKey1.PublicKey, decKey: testPrivRSAKey1},
+		{alg: jose.RSA_OAEP_512, encKey: &testPrivRSAKey1.PublicKey, decKey: testPrivRSAKey1},
 		{alg: jose.ECDH_ES, encKey: &ecKey.PublicKey, decKey: ecKey},
 		{alg: jose.ECDH_ES_A128KW, encKey: &ecKey.PublicKey, decKey: ecKey},
 		{alg: jose.PBES2_HS256_A128KW, encKey: "password", decKey: "password", pbes2: true},
@@ -382,7 +384,7 @@ func BenchmarkDecodeEncryptedHMACToken(b *testing.B) {
 
 func TestValidateKeyEncryptionAlgorithm(t *testing.T) {
 	for _, alg := range []jose.KeyAlgorithm{
-		jose.RSA1_5, jose.RSA_OAEP, jose.RSA_OAEP_256,
+		jose.RSA1_5, jose.RSA_OAEP, jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512,
 		jose.ECDH_ES, jose.ECDH_ES_A128KW, jose.ECDH_ES_A192KW, jose.ECDH_ES_A256KW,
 	} {
 		err := validateKeyEncryptionAlgorithm([]jose.KeyAlgorithm{alg})

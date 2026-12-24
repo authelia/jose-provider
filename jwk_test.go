@@ -926,6 +926,8 @@ func TestJWKKeyOpsFollowTheKeyManagementAlgorithm(t *testing.T) {
 		{A128KW, kek, kek, "wrapKey", "unwrapKey"},
 		{A128GCMKW, kek, kek, "wrapKey", "unwrapKey"},
 		{RSA_OAEP, &rsaTestKey.PublicKey, rsaTestKey, "wrapKey", "unwrapKey"},
+		{RSA_OAEP_384, &rsaTestKey.PublicKey, rsaTestKey, "wrapKey", "unwrapKey"},
+		{RSA_OAEP_512, &rsaTestKey.PublicKey, rsaTestKey, "wrapKey", "unwrapKey"},
 		{ECDH_ES, &ecTestKey256.PublicKey, ecTestKey256, "deriveKey", "deriveKey"},
 		{ECDH_ES_A128KW, &ecTestKey256.PublicKey, ecTestKey256, "deriveKey", "deriveKey"},
 		{PBES2_HS256_A128KW, []byte("password"), []byte("password"), "deriveKey", "deriveKey"},

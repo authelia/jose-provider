@@ -69,6 +69,16 @@ Encrypt and then decrypt a test message (RSA).
   > jose-util decrypt --key rsa.key
   Lorem ipsum dolor sit amet
 
+Encrypt and then decrypt a test message (RSA-OAEP with SHA-384 and SHA-512).
+
+  $ for alg in RSA-OAEP-384 RSA-OAEP-512; do
+  >   echo "Lorem ipsum dolor sit amet" |
+  >   jose-util encrypt --alg $alg --enc A256CBC-HS512 --key rsa.pub |
+  >   jose-util decrypt --key rsa.key
+  > done
+  Lorem ipsum dolor sit amet
+  Lorem ipsum dolor sit amet
+
 Encrypt and then decrypt a test message (EC).
 
   $ echo "Lorem ipsum dolor sit amet" |
@@ -122,6 +132,14 @@ Generate signing keys in JWK format.
   $ jose-util generate-key --use enc --alg RSA-OAEP --kid test && ls jwk-enc-test-*.json
   jwk-enc-test-priv.json
   jwk-enc-test-pub.json
+
+  $ jose-util generate-key --use enc --alg RSA-OAEP-384 --kid oaep384 && ls jwk-enc-oaep384-*.json
+  jwk-enc-oaep384-priv.json
+  jwk-enc-oaep384-pub.json
+
+  $ jose-util generate-key --use enc --alg RSA-OAEP-512 --kid oaep512 && ls jwk-enc-oaep512-*.json
+  jwk-enc-oaep512-priv.json
+  jwk-enc-oaep512-pub.json
 
   $ jose-util generate-key --use sig --alg RS256 --kid test && ls jwk-sig-test-*.json
   jwk-sig-test-priv.json

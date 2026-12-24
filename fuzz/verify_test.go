@@ -93,12 +93,14 @@ func FuzzJWSVerify(f *testing.F) {
 }
 
 func FuzzJWEDecrypt(f *testing.F) {
-	for _, alg := range []jose.KeyAlgorithm{jose.RSA_OAEP_256, jose.A256KW, jose.DIRECT, jose.ECDH_ES, jose.ECDH_ES_A128KW} {
+	for _, alg := range []jose.KeyAlgorithm{
+		jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512, jose.A256KW, jose.DIRECT, jose.ECDH_ES, jose.ECDH_ES_A128KW,
+	} {
 		for _, enc := range allContentEncryption {
 			var recipient jose.Recipient
 
 			switch alg {
-			case jose.RSA_OAEP_256:
+			case jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512:
 				recipient = jose.Recipient{Algorithm: alg, Key: fuzzRSAKey.Public()}
 			case jose.A256KW:
 				recipient = jose.Recipient{Algorithm: alg, Key: fuzzHMACKey[:32]}
