@@ -306,6 +306,119 @@ func TestCompactSerializeAuthData(t *testing.T) {
 	}
 }
 
+// RFC 7516 Section 5.2 authenticates the protected header exactly as it was encoded, so an object which was parsed must
+// keep it when serialized, or it can't be decrypted afterwards. The headers here differ from what this package produces
+// in the order of their members, their whitespace and their escaping.
+func TestSerializeParsedEncryptionKeepsProtectedHeader(t *testing.T) {
+	b64 := base64.RawURLEncoding.EncodeToString
+	key := []byte("1234567890123456")
+	plaintext := []byte("plaintext")
+
+	// encrypt returns the members of a JWE using the key directly, with the authenticated data of RFC 7516 Section 5.1.
+	encrypt := func(t *testing.T, protected, aad string) (header, iv, ciphertext, tag string) {
+		header = b64([]byte(protected))
+
+		authData := header
+		if aad != "" {
+			authData += "." + b64([]byte(aad))
+		}
+
+		parts, err := getContentCipher(A128GCM).encrypt(key, []byte(authData), plaintext)
+		require.NoError(t, err)
+
+		return header, b64(parts.iv), b64(parts.ciphertext), b64(parts.tag)
+	}
+
+	parse := func(t *testing.T, serialized string) *JSONWebEncryption {
+		obj, err := ParseEncrypted(serialized, []KeyAlgorithm{DIRECT, A128KW}, []ContentEncryption{A128GCM})
+		require.NoError(t, err)
+
+		return obj
+	}
+
+	requireDecrypts := func(t *testing.T, serialized string) {
+		actual, err := parse(t, serialized).Decrypt(key)
+		require.NoError(t, err)
+		assert.Equal(t, plaintext, actual)
+	}
+
+	testCases := []struct {
+		name      string
+		protected string
+	}{
+		{"ShouldKeepOrder", `{"enc":"A128GCM","alg":"dir"}`},
+		{"ShouldKeepWhitespace", `{ "alg": "dir",  "enc": "A128GCM" }`},
+		{"ShouldKeepEscaping", `{"alg":"dir","enc":"A128GCM","kid":"\u0061<&>\/"}`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			header, iv, ciphertext, tag := encrypt(t, tc.protected, "")
+			token := header + ".." + iv + "." + ciphertext + "." + tag
+			requireDecrypts(t, token)
+
+			compact, err := parse(t, token).CompactSerialize()
+			require.NoError(t, err)
+			assert.Equal(t, token, compact)
+
+			full := parse(t, token).FullSerialize()
+			requireDecrypts(t, full)
+
+			compact, err = parse(t, full).CompactSerialize()
+			require.NoError(t, err)
+			assert.Equal(t, token, compact)
+		})
+	}
+
+	t.Run("ShouldKeepAuthData", func(t *testing.T) {
+		header, iv, ciphertext, tag := encrypt(t, `{"enc":"A128GCM", "alg":"dir"}`, "aad")
+		token := `{"protected":"` + header + `","aad":"` + b64([]byte("aad")) + `","iv":"` + iv +
+			`","ciphertext":"` + ciphertext + `","tag":"` + tag + `"}`
+		requireDecrypts(t, token)
+
+		serialized := parse(t, token).FullSerialize()
+		requireDecrypts(t, serialized)
+		assert.Equal(t, []byte("aad"), parse(t, serialized).GetAuthData())
+	})
+
+	t.Run("ShouldKeepGeneralSerialization", func(t *testing.T) {
+		wrappingKeys := [][]byte{[]byte("abcdefghijklmnop"), []byte("ponmlkjihgfedcba")}
+		header, iv, ciphertext, tag := encrypt(t, `{"typ":"JWE", "enc":"A128GCM"}`, "")
+
+		recipients := make([]string, len(wrappingKeys))
+
+		for i, wrappingKey := range wrappingKeys {
+			block, err := aes.NewCipher(wrappingKey)
+			require.NoError(t, err)
+
+			encryptedKey, err := josecipher.KeyWrap(block, key)
+			require.NoError(t, err)
+
+			recipients[i] = `{"header":{"alg":"A128KW"},"encrypted_key":"` + b64(encryptedKey) + `"}`
+		}
+
+		token := `{"protected":"` + header + `","recipients":[` + strings.Join(recipients, ",") + `],"iv":"` + iv +
+			`","ciphertext":"` + ciphertext + `","tag":"` + tag + `"}`
+
+		serialized := parse(t, parse(t, token).FullSerialize())
+
+		for i, wrappingKey := range wrappingKeys {
+			index, _, actual, err := serialized.DecryptMulti(wrappingKey)
+			require.NoError(t, err)
+			assert.Equal(t, i, index)
+			assert.Equal(t, plaintext, actual)
+		}
+	})
+
+	t.Run("ShouldKeepAbsentProtectedHeader", func(t *testing.T) {
+		_, iv, ciphertext, tag := encrypt(t, "", "")
+		token := `{"unprotected":{"enc":"A128GCM","alg":"dir"},"iv":"` + iv + `","ciphertext":"` + ciphertext +
+			`","tag":"` + tag + `"}`
+		requireDecrypts(t, token)
+		requireDecrypts(t, parse(t, token).FullSerialize())
+	})
+}
+
 func TestVectorsJWE(t *testing.T) {
 	plaintext := []byte("The true sign of intelligence is not knowledge but imagination.")
 

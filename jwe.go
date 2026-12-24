@@ -178,25 +178,30 @@ func isJWEIdentityHeader(k HeaderKey) bool {
 	}
 }
 
-// Get the additional authenticated data from a JWE object.
-func (obj JSONWebEncryption) computeAuthData() ([]byte, error) {
-	var protected string
-
-	switch {
-	case obj.original != nil && obj.original.Protected != nil:
-		protected = obj.original.Protected.base64()
-	case obj.protected != nil:
-		serializedProtected, err := json.Marshal(obj.protected)
-		if err != nil {
-			return nil, err
-		}
-
-		protected = base64.RawURLEncoding.EncodeToString(serializedProtected)
-	default:
-		protected = ""
+// serializedProtected returns the bytes of the protected header, or nil if there is none.
+//
+// The header is authenticated as it was encoded, so that of a parsed object is always its original bytes. Marshaling it
+// again could change the order of its members or their whitespace, and the result could then not be decrypted.
+func (obj JSONWebEncryption) serializedProtected() ([]byte, error) {
+	if obj.original != nil && obj.original.Protected != nil {
+		return obj.original.Protected.bytes(), nil
 	}
 
-	output := []byte(protected)
+	if obj.protected == nil {
+		return nil, nil
+	}
+
+	return json.Marshal(obj.protected)
+}
+
+// Get the additional authenticated data from a JWE object.
+func (obj JSONWebEncryption) computeAuthData() ([]byte, error) {
+	serializedProtected, err := obj.serializedProtected()
+	if err != nil {
+		return nil, err
+	}
+
+	output := []byte(base64.RawURLEncoding.EncodeToString(serializedProtected))
 	if obj.aad != nil {
 		output = append(output, '.')
 		output = append(output, []byte(base64.RawURLEncoding.EncodeToString(obj.aad))...)
@@ -511,7 +516,7 @@ func (obj JSONWebEncryption) CompactSerialize() (string, error) {
 		return "", ErrNotSupported
 	}
 
-	serializedProtected, err := json.Marshal(obj.protected)
+	serializedProtected, err := obj.serializedProtected()
 	if err != nil {
 		return "", err
 	}
@@ -560,7 +565,7 @@ func (obj JSONWebEncryption) FullSerialize() string {
 	}
 
 	if obj.protected != nil {
-		serializedProtected, err := json.Marshal(obj.protected)
+		serializedProtected, err := obj.serializedProtected()
 		if err != nil {
 			return ""
 		}
