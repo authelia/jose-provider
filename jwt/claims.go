@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"time"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 const (

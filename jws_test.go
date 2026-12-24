@@ -30,7 +30,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 const trustedCA = `

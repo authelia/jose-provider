@@ -39,7 +39,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	josecipher "authelia.com/provider/jose/cipher"
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // We generate only a single RSA and EC key for testing, speeds up tests.

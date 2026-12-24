@@ -36,7 +36,7 @@ import (
 	"slices"
 	"strings"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // rawJSONWebKey represents a public or private key in JWK format, used for parsing/serializing.

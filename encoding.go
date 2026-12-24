@@ -28,7 +28,7 @@ import (
 	"strings"
 	"unicode"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // errNonCanonicalBase64 is returned for a base64url encoding whose final quantum carries non-zero unused bits.

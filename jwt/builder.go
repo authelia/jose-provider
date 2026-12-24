@@ -18,12 +18,11 @@
 package jwt
 
 import (
-	"bytes"
 	"fmt"
 	"reflect"
 
 	"authelia.com/provider/jose"
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // Builder is a utility for making JSON Web Tokens. Calls can be chained, and
@@ -178,10 +177,7 @@ func normalize(i any) (map[string]any, error) {
 		return nil, err
 	}
 
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.SetNumberType(json.UnmarshalJSONNumber)
-
-	if err := d.Decode(&m); err != nil {
+	if err := json.UnmarshalUseNumber(raw, &m); err != nil {
 		return nil, err
 	}
 

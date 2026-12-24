@@ -25,7 +25,7 @@ import (
 	"errors"
 	"fmt"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // NonceSource represents a source of random nonces to go into JWS objects

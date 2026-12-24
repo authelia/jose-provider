@@ -22,7 +22,7 @@ import (
 	"strings"
 
 	"authelia.com/provider/jose"
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // JSONWebToken represents a JSON Web Token (as specified in RFC7519).

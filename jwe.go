@@ -22,7 +22,7 @@ import (
 	"fmt"
 	"strings"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // MaxRecipients is the maximum number of recipients of a JWE at parse time.
