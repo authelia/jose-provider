@@ -236,6 +236,9 @@ func containsContentEncryption(haystack []ContentEncryption, needle ContentEncry
 // The keyAlgorithms and contentEncryption parameters contain the allowable algorithms in the "alg" and "enc"
 // header parameters respectively. They must be non-empty. Non-matching algorithms cause a parse error.
 //
+// The contentEncryption parameter may only be empty if every key algorithm is an HPKE integrated encryption algorithm, such
+// as [HPKE_0], as a message using one of those has no "enc" header parameter.
+//
 // Deprecated: use ParseEncryptedJSON or ParseEncryptedCompact depending on which serialization you expect.
 func ParseEncrypted(input string,
 	keyEncryptionAlgorithms []KeyAlgorithm,
@@ -256,6 +259,9 @@ func ParseEncrypted(input string,
 //
 // The keyAlgorithms and contentEncryption parameters contain the allowable algorithms in the "alg" and "enc"
 // header parameters respectively. They must be non-empty. Non-matching algorithms cause a parse error.
+//
+// The contentEncryption parameter may only be empty if every key algorithm is an HPKE integrated encryption algorithm, such
+// as [HPKE_0], as a message using one of those has no "enc" header parameter.
 func ParseEncryptedJSON(
 	input string,
 	keyEncryptionAlgorithms []KeyAlgorithm,
@@ -299,8 +305,8 @@ func (parsed *rawJSONWebEncryption) sanitized(
 	if len(keyEncryptionAlgorithms) == 0 {
 		return nil, errors.New("go-jose/go-jose: no key algorithms provided")
 	}
-	if len(contentEncryption) == 0 {
-		return nil, errors.New("go-jose/go-jose: no content encryption algorithms provided")
+	if err := checkContentEncryptionAllowlist(keyEncryptionAlgorithms, contentEncryption); err != nil {
+		return nil, err
 	}
 
 	// The flattened and compact serializations have no "recipients" member but still carry one recipient.
@@ -368,8 +374,14 @@ func (parsed *rawJSONWebEncryption) sanitized(
 		if headers.getAlgorithm() == "" {
 			return nil, fmt.Errorf(`go-jose/go-jose: recipient %d: missing header "alg"`, i)
 		}
+		integrated := isIntegratedEncryption(headers.getAlgorithm())
+		if integrated {
+			if err := obj.checkIntegratedEncryption(headers, parsed); err != nil {
+				return nil, fmt.Errorf("go-jose/go-jose: recipient %d: %w", i, err)
+			}
+		}
 		enc := headers.getEncryption()
-		if enc == "" {
+		if enc == "" && !integrated {
 			return nil, fmt.Errorf(`go-jose/go-jose: recipient %d: missing header "enc"`, i)
 		}
 		if i == 0 {
@@ -434,6 +446,9 @@ func validateAlgEnc(headers rawHeader, keyAlgorithms []KeyAlgorithm, contentEncr
 //
 // The keyAlgorithms and contentEncryption parameters contain the allowable algorithms in the "alg" and "enc"
 // header parameters respectively. They must be non-empty. Non-matching algorithms cause a parse error.
+//
+// The contentEncryption parameter may only be empty if every key algorithm is an HPKE integrated encryption algorithm, such
+// as [HPKE_0], as a message using one of those has no "enc" header parameter.
 func ParseEncryptedCompact(
 	input string,
 	keyAlgorithms []KeyAlgorithm,

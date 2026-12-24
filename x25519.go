@@ -7,7 +7,6 @@ package jose
 import (
 	"bytes"
 	"crypto/ecdh"
-	"crypto/hpke"
 	"errors"
 	"fmt"
 
@@ -219,9 +218,9 @@ func (ctx *x25519KeyDecrypter) decryptKey(headers rawHeader, recipient *recipien
 	}
 
 	if isHPKE(headers.getAlgorithm()) {
-		hpkeKey, err := hpke.NewDHKEMPrivateKey(ctx.privateKey)
+		hpkeKey, err := newHPKEPrivateKeyFromX25519(ctx.privateKey)
 		if err != nil {
-			return nil, fmt.Errorf("go-jose/go-jose: invalid X25519 private key: %w", err)
+			return nil, err
 		}
 
 		return (&hpkeKeyDecrypter{privateKey: hpkeKey}).decryptKey(headers, recipient, generator)

@@ -13,7 +13,7 @@ import (
 	"fmt"
 )
 
-// hpkeSuite is the HPKE cipher suite of an HPKE Key Encryption algorithm.
+// hpkeSuite is the HPKE cipher suite of an algorithm.
 type hpkeSuite struct {
 	kem  hpke.KEM
 	kdf  hpke.KDF
@@ -152,18 +152,9 @@ func newHPKERecipient(alg KeyAlgorithm, publicKey hpke.PublicKey) (recipientKeyI
 
 // newHPKERecipientFromEC creates a recipient for an EC public key.
 func newHPKERecipientFromEC(alg KeyAlgorithm, publicKey *ecdsa.PublicKey) (recipientKeyInfo, error) {
-	if publicKey == nil || publicKey.Curve == nil || publicKey.X == nil || publicKey.Y == nil {
-		return recipientKeyInfo{}, errors.New("invalid public key")
-	}
-
-	ecdhKey, err := publicKey.ECDH()
+	hpkeKey, err := newHPKEPublicKeyFromEC(publicKey)
 	if err != nil {
-		return recipientKeyInfo{}, fmt.Errorf("invalid public key: %w", err)
-	}
-
-	hpkeKey, err := hpke.NewDHKEMPublicKey(ecdhKey)
-	if err != nil {
-		return recipientKeyInfo{}, fmt.Errorf("invalid public key: %w", err)
+		return recipientKeyInfo{}, err
 	}
 
 	return newHPKERecipient(alg, hpkeKey)
@@ -171,16 +162,74 @@ func newHPKERecipientFromEC(alg KeyAlgorithm, publicKey *ecdsa.PublicKey) (recip
 
 // newHPKERecipientFromX25519 creates a recipient for an X25519 public key.
 func newHPKERecipientFromX25519(alg KeyAlgorithm, publicKey *ecdh.PublicKey) (recipientKeyInfo, error) {
-	if err := validateX25519PublicKey(publicKey); err != nil {
+	hpkeKey, err := newHPKEPublicKeyFromX25519(publicKey)
+	if err != nil {
 		return recipientKeyInfo{}, err
+	}
+
+	return newHPKERecipient(alg, hpkeKey)
+}
+
+func newHPKEPublicKeyFromEC(publicKey *ecdsa.PublicKey) (hpke.PublicKey, error) {
+	if publicKey == nil || publicKey.Curve == nil || publicKey.X == nil || publicKey.Y == nil {
+		return nil, errors.New("invalid public key")
+	}
+
+	ecdhKey, err := publicKey.ECDH()
+	if err != nil {
+		return nil, fmt.Errorf("invalid public key: %w", err)
+	}
+
+	hpkeKey, err := hpke.NewDHKEMPublicKey(ecdhKey)
+	if err != nil {
+		return nil, fmt.Errorf("invalid public key: %w", err)
+	}
+
+	return hpkeKey, nil
+}
+
+func newHPKEPublicKeyFromX25519(publicKey *ecdh.PublicKey) (hpke.PublicKey, error) {
+	if err := validateX25519PublicKey(publicKey); err != nil {
+		return nil, err
 	}
 
 	hpkeKey, err := hpke.NewDHKEMPublicKey(publicKey)
 	if err != nil {
-		return recipientKeyInfo{}, fmt.Errorf("go-jose/go-jose: invalid X25519 public key: %w", err)
+		return nil, fmt.Errorf("go-jose/go-jose: invalid X25519 public key: %w", err)
 	}
 
-	return newHPKERecipient(alg, hpkeKey)
+	return hpkeKey, nil
+}
+
+func newHPKEPrivateKeyFromEC(privateKey *ecdsa.PrivateKey) (hpke.PrivateKey, error) {
+	if privateKey == nil || privateKey.D == nil || privateKey.X == nil || privateKey.Y == nil {
+		return nil, errors.New("go-jose/go-jose: invalid EC private key")
+	}
+
+	ecdhKey, err := privateKey.ECDH()
+	if err != nil {
+		return nil, fmt.Errorf("go-jose/go-jose: invalid EC private key: %w", err)
+	}
+
+	hpkeKey, err := hpke.NewDHKEMPrivateKey(ecdhKey)
+	if err != nil {
+		return nil, fmt.Errorf("go-jose/go-jose: invalid EC private key: %w", err)
+	}
+
+	return hpkeKey, nil
+}
+
+func newHPKEPrivateKeyFromX25519(privateKey *ecdh.PrivateKey) (hpke.PrivateKey, error) {
+	if err := validateX25519PrivateKey(privateKey); err != nil {
+		return nil, err
+	}
+
+	hpkeKey, err := hpke.NewDHKEMPrivateKey(privateKey)
+	if err != nil {
+		return nil, fmt.Errorf("go-jose/go-jose: invalid X25519 private key: %w", err)
+	}
+
+	return hpkeKey, nil
 }
 
 func (ctx *hpkeKeyEncrypter) encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) {

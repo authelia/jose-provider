@@ -17,8 +17,11 @@ ML-DSA algorithms are recognized but unusable, and AKP keys fail to parse with
 ErrUnsupportedKeyType.
 
 The HPKE-0-KE, HPKE-1-KE, HPKE-2-KE and HPKE-7-KE key management algorithms use
-HPKE with EC keys, and HPKE-3-KE uses it with X25519 keys. A key should be used with only one of them, and not with other
-algorithms such as ECDH-ES as well. They are experimental: they implement
+HPKE with EC keys, and HPKE-3-KE uses it with X25519 keys. The HPKE-0, HPKE-1,
+HPKE-2, HPKE-3, HPKE-4 and HPKE-7 algorithms use the same keys, but encrypt the
+plaintext itself rather than a content encryption key, so they are used without a
+ContentEncryption. A key should be used with only one of these algorithms, and
+not with others such as ECDH-ES as well. They are experimental: they implement
 draft-ietf-jose-hpke-encrypt-22, which is not yet an RFC, and may change
 incompatibly or be removed in any release.
 
