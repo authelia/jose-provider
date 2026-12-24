@@ -192,8 +192,9 @@ func mldsaRawJWK(key any) (*rawJSONWebKey, bool, error) {
 //
 // RFC 9964 makes "alg" REQUIRED for AKP keys: unlike EC and OKP there is no
 // "crv", so "alg" is the only member identifying the parameter set. A JWK
-// without a recognized "alg" is therefore not merely unusual but unusable, and
-// is rejected with ErrUnsupportedKeyType.
+// with an unrecognized "alg" is therefore not merely unusual but unusable, and
+// is rejected with ErrUnsupportedKeyType. One without an "alg" or "pub" is
+// malformed instead, and does not match that error.
 //
 // A parsed key can never carry an alg/material disagreement: params is derived
 // from raw.Alg below, and mldsa.NewPrivateKey/NewPublicKey both reject key
@@ -203,6 +204,10 @@ func mldsaRawJWK(key any) (*rawJSONWebKey, bool, error) {
 // using (*mldsa.PublicKey).Equal, so that the caller does not have to compare
 // unexported crypto/mldsa internals with reflect.DeepEqual.
 func mldsaParseJWK(raw *rawJSONWebKey, certPub any) (any, error) {
+	if raw.Alg == "" {
+		return nil, errors.New("go-jose/go-jose: invalid AKP key, missing alg value")
+	}
+
 	params, ok := mldsaParamsFor(SignatureAlgorithm(raw.Alg))
 	if !ok {
 		return nil, ErrUnsupportedKeyType
@@ -210,7 +215,7 @@ func mldsaParseJWK(raw *rawJSONWebKey, certPub any) (any, error) {
 
 	// RFC 9964 makes "pub" REQUIRED on every AKP JWK.
 	if raw.Pub == nil {
-		return nil, ErrUnsupportedKeyType
+		return nil, errors.New("go-jose/go-jose: invalid AKP key, missing pub value")
 	}
 
 	var (

@@ -46,6 +46,13 @@ var (
 	// supported. This occurs when trying to instantiate an encrypter and passing
 	// it a key of an unrecognized type or with unsupported parameters, such as
 	// an RSA private key with more than two primes.
+	//
+	// It also occurs when parsing a JWK which may be valid but which this
+	// package does not support: one with an unrecognized "kty", "crv" or AKP
+	// "alg" value, or an RSA modulus larger than MaxRSAModulusBits. A malformed
+	// key of a supported type does not match it, so it can be used to decide
+	// which keys to skip, as RFC 7517 Section 5 recommends for a JWK Set. The
+	// error may be wrapped, so it should be matched with errors.Is.
 	ErrUnsupportedKeyType = errors.New("go-jose/go-jose: unsupported key type/format")
 
 	// ErrInvalidKeySize indicates that the given key is not the correct size
@@ -65,8 +72,9 @@ var (
 	// ErrMissingX5cHeader indicates that the JWT header is missing x5c headers.
 	ErrMissingX5cHeader = errors.New("go-jose/go-jose: no x5c header present in message")
 
-	// ErrUnsupportedEllipticCurve indicates unsupported or unknown elliptic curve has been found.
-	ErrUnsupportedEllipticCurve = errors.New("go-jose/go-jose: unsupported/unknown elliptic curve")
+	// ErrUnsupportedEllipticCurve indicates unsupported or unknown elliptic curve has been found. It wraps
+	// ErrUnsupportedKeyType, so an error matching it with errors.Is matches both.
+	ErrUnsupportedEllipticCurve = fmt.Errorf("%w: unsupported/unknown elliptic curve", ErrUnsupportedKeyType)
 
 	// ErrUnsupportedCriticalHeader is returned when a header is marked critical but not supported by go-jose.
 	ErrUnsupportedCriticalHeader = errors.New("go-jose/go-jose: unsupported critical header")

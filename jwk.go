@@ -200,7 +200,10 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON reads a key from its JSON representation.
 //
-// Returns ErrUnsupportedKeyType for unrecognized or unsupported "kty" header values.
+// An error matching [ErrUnsupportedKeyType] with [errors.Is] means the key may well be valid, but is not one this package
+// supports: its "kty", "crv" or AKP "alg" value is not recognized, or its RSA modulus is larger than [MaxRSAModulusBits].
+// An unrecognized EC "crv" value also matches [ErrUnsupportedEllipticCurve]. A malformed key of a supported type, or one
+// without a "kty", matches neither.
 //
 // Directly unmarshaling a JWK is not safe for untrusted input: a private key is validated when it is parsed, which
 // is expensive.
@@ -214,11 +217,16 @@ var errPrivateKey = errors.New("go-jose/go-jose: JWK contains private parameters
 // unmarshalJSON reads a key from its JSON representation.
 //
 // If allowPrivate is false, a JWK with private key material is rejected with errPrivateKey before any of it is parsed,
-// which makes the function safe for use against untrusted input.
+// which makes the function safe for use against untrusted input. A key of an unsupported type or curve is reported as
+// unsupported whether or not it appears to have private key material.
 func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 	var raw rawJSONWebKey
 	err = json.Unmarshal(data, &raw)
 	if err != nil {
+		return err
+	}
+
+	if err = raw.checkSupported(); err != nil {
 		return err
 	}
 
@@ -289,6 +297,11 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 			return err
 		}
 	case "OKP":
+		// RFC 8037 Section 2: the "crv" parameter MUST be present.
+		if raw.Crv == "" {
+			return errors.New("go-jose/go-jose: invalid OKP key, missing crv value")
+		}
+
 		if raw.Crv == "Ed25519" {
 			if raw.D != nil {
 				key, err = raw.edPrivateKey()
@@ -315,13 +328,6 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 	}
 
 	if key == nil {
-		// RFC 7517:
-		// 5.  JWK Set Format
-		// ...
-		//     Implementations SHOULD ignore JWKs within a JWK Set that use "kty"
-		//     (key type) values that are not understood by them, that are missing
-		//     required members, or for which values are out of the supported
-		//     ranges.
 		return ErrUnsupportedKeyType
 	}
 
@@ -403,6 +409,42 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 	}
 
 	return
+}
+
+// checkSupported returns an error matching ErrUnsupportedKeyType if the "kty" or "crv" value is one this package does not
+// support. Members such as "d" and "x5c" must not be looked at before this check: "d" may not be private in an unknown
+// key type, and crypto/x509 may not be able to parse a certificate for an unsupported key.
+//
+// A missing "kty" or "crv" is a malformed key rather than an unsupported one, and is left for unmarshalJSON to report
+// once it has checked for private key material.
+//
+// RFC 7517 Section 5 (JWK Set Format):
+//
+//	Implementations SHOULD ignore JWKs within a JWK Set that use "kty"
+//	(key type) values that are not understood by them, that are missing
+//	required members, or for which values are out of the supported
+//	ranges.
+func (key rawJSONWebKey) checkSupported() error {
+	switch key.Kty {
+	case "EC":
+		if key.Crv == "" {
+			return nil
+		}
+
+		_, err := ellipticCurve(key.Crv)
+
+		return err
+	case "OKP":
+		if key.Crv != "" && key.Crv != "Ed25519" {
+			return ErrUnsupportedKeyType
+		}
+
+		return nil
+	case "RSA", "oct", "AKP", "":
+		return nil
+	default:
+		return ErrUnsupportedKeyType
+	}
 }
 
 // JSONWebKeySet represents a JWK Set object.
@@ -860,6 +902,8 @@ func hasLeadingZero(b *byteBuffer) bool {
 // If modifying MaxRSAModulusBits, do it before any parsing occurs.
 var MaxRSAModulusBits = 4096
 
+var errRSAModulusTooLarge = fmt.Errorf("%w: RSA modulus too large", ErrUnsupportedKeyType)
+
 func (key rawJSONWebKey) rsaPublicKey() (*rsa.PublicKey, error) {
 	if key.N == nil || key.E == nil {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, missing n/e values")
@@ -881,7 +925,7 @@ func (key rawJSONWebKey) rsaPublicKey() (*rsa.PublicKey, error) {
 	}
 
 	if n.BitLen() > MaxRSAModulusBits {
-		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, modulus too large")
+		return nil, errRSAModulusTooLarge
 	}
 
 	if !validRSAExponent(e) {
@@ -922,7 +966,7 @@ func fromRsaPublicKey(pub *rsa.PublicKey) (*rawJSONWebKey, error) {
 	}
 
 	if pub.N.BitLen() > MaxRSAModulusBits {
-		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, modulus too large")
+		return nil, errRSAModulusTooLarge
 	}
 
 	return &rawJSONWebKey{
@@ -932,17 +976,27 @@ func fromRsaPublicKey(pub *rsa.PublicKey) (*rawJSONWebKey, error) {
 	}, nil
 }
 
-func (key rawJSONWebKey) ecPublicKey() (*ecdsa.PublicKey, error) {
-	var curve elliptic.Curve
-	switch key.Crv {
+// ellipticCurve returns the curve an EC key's "crv" value names, and is the inverse of curveName.
+func ellipticCurve(crv string) (elliptic.Curve, error) {
+	switch crv {
 	case "P-256":
-		curve = elliptic.P256()
+		return elliptic.P256(), nil
 	case "P-384":
-		curve = elliptic.P384()
+		return elliptic.P384(), nil
 	case "P-521":
-		curve = elliptic.P521()
+		return elliptic.P521(), nil
+	case "":
+		// RFC 7518 Section 6.2.1: the "crv" parameter MUST be present.
+		return nil, errors.New("go-jose/go-jose: invalid EC key, missing crv value")
 	default:
-		return nil, fmt.Errorf("%w: '%s'", ErrUnsupportedEllipticCurve, key.Crv)
+		return nil, fmt.Errorf("%w: '%s'", ErrUnsupportedEllipticCurve, crv)
+	}
+}
+
+func (key rawJSONWebKey) ecPublicKey() (*ecdsa.PublicKey, error) {
+	curve, err := ellipticCurve(key.Crv)
+	if err != nil {
+		return nil, err
 	}
 
 	if key.X == nil || key.Y == nil {
@@ -1219,16 +1273,9 @@ func fromRsaPrivateKey(rsa *rsa.PrivateKey) (*rawJSONWebKey, error) {
 }
 
 func (key rawJSONWebKey) ecPrivateKey() (*ecdsa.PrivateKey, error) {
-	var curve elliptic.Curve
-	switch key.Crv {
-	case "P-256":
-		curve = elliptic.P256()
-	case "P-384":
-		curve = elliptic.P384()
-	case "P-521":
-		curve = elliptic.P521()
-	default:
-		return nil, fmt.Errorf("%w: '%s'", ErrUnsupportedEllipticCurve, key.Crv)
+	curve, err := ellipticCurve(key.Crv)
+	if err != nil {
+		return nil, err
 	}
 
 	var missing []string
