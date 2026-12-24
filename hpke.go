@@ -6,49 +6,79 @@ package jose
 
 import (
 	"bytes"
+	"crypto/ecdh"
+	"crypto/ecdsa"
 	"crypto/hpke"
 	"errors"
 	"fmt"
 )
 
-// hpkeKEM returns the KEM of an HPKE Key Encryption algorithm. Every one of them pairs its KEM with SHAKE256 and
-// AES-256-GCM; see hpkeKDF and hpkeAEAD.
-func hpkeKEM(alg KeyAlgorithm) (hpke.KEM, bool) {
+// hpkeSuite is the HPKE cipher suite of an HPKE Key Encryption algorithm.
+type hpkeSuite struct {
+	kem  hpke.KEM
+	kdf  hpke.KDF
+	aead hpke.AEAD
+	// postQuantum is set for the algorithms of draft-ietf-jose-hpke-pq-pqt-02, which are quantum-resistant and use AKP
+	// keys. Those of draft-ietf-jose-hpke-encrypt-22 are neither, and use EC keys.
+	postQuantum bool
+}
+
+// getHPKESuite returns the cipher suite of an HPKE Key Encryption algorithm, and reports whether this package
+// implements it.
+func getHPKESuite(alg KeyAlgorithm) (hpkeSuite, bool) {
 	switch alg {
+	case HPKE_0_KE:
+		return hpkeSuite{kem: hpke.DHKEM(ecdh.P256()), kdf: hpke.HKDFSHA256(), aead: hpke.AES128GCM()}, true
+	case HPKE_1_KE:
+		return hpkeSuite{kem: hpke.DHKEM(ecdh.P384()), kdf: hpke.HKDFSHA384(), aead: hpke.AES256GCM()}, true
+	case HPKE_2_KE:
+		return hpkeSuite{kem: hpke.DHKEM(ecdh.P521()), kdf: hpke.HKDFSHA512(), aead: hpke.AES256GCM()}, true
+	case HPKE_7_KE:
+		return hpkeSuite{kem: hpke.DHKEM(ecdh.P256()), kdf: hpke.HKDFSHA256(), aead: hpke.AES256GCM()}, true
 	case HPKE_8_KE:
-		return hpke.MLKEM768P256(), true
+		return newPostQuantumHPKESuite(hpke.MLKEM768P256()), true
 	case HPKE_9_KE:
-		return hpke.MLKEM768X25519(), true
+		return newPostQuantumHPKESuite(hpke.MLKEM768X25519()), true
 	case HPKE_10_KE:
-		return hpke.MLKEM1024P384(), true
+		return newPostQuantumHPKESuite(hpke.MLKEM1024P384()), true
 	case HPKE_12_KE:
-		return hpke.MLKEM768(), true
+		return newPostQuantumHPKESuite(hpke.MLKEM768()), true
 	case HPKE_13_KE:
-		return hpke.MLKEM1024(), true
+		return newPostQuantumHPKESuite(hpke.MLKEM1024()), true
 	default:
-		return nil, false
+		return hpkeSuite{}, false
 	}
 }
 
-func hpkeKDF() hpke.KDF { return hpke.SHAKE256() }
-
-func hpkeAEAD() hpke.AEAD { return hpke.AES256GCM() }
+// newPostQuantumHPKESuite returns the cipher suite of a post-quantum algorithm. Every one of them pairs its KEM with
+// SHAKE256 and AES-256-GCM.
+func newPostQuantumHPKESuite(kem hpke.KEM) hpkeSuite {
+	return hpkeSuite{kem: kem, kdf: hpke.SHAKE256(), aead: hpke.AES256GCM(), postQuantum: true}
+}
 
 // isHPKE reports whether alg is one of the HPKE Key Encryption algorithms this package implements.
 func isHPKE(alg KeyAlgorithm) bool {
-	_, ok := hpkeKEM(alg)
+	_, ok := getHPKESuite(alg)
 
 	return ok
 }
 
-// checkHPKEAlg reports whether a key belonging to kem may be used under alg.
-func checkHPKEAlg(alg KeyAlgorithm, kem hpke.KEM) error {
-	want, ok := hpkeKEM(alg)
-	if !ok || want.ID() != kem.ID() {
-		return ErrUnsupportedAlgorithm
+// isPostQuantumHPKE reports whether alg is one of the post-quantum HPKE Key Encryption algorithms, which are the ones
+// using AKP keys.
+func isPostQuantumHPKE(alg KeyAlgorithm) bool {
+	suite, ok := getHPKESuite(alg)
+
+	return ok && suite.postQuantum
+}
+
+// checkHPKEAlg returns the cipher suite of alg, or an error if a key belonging to kem may not be used under it.
+func checkHPKEAlg(alg KeyAlgorithm, kem hpke.KEM) (hpkeSuite, error) {
+	suite, ok := getHPKESuite(alg)
+	if !ok || suite.kem.ID() != kem.ID() {
+		return hpkeSuite{}, ErrUnsupportedAlgorithm
 	}
 
-	return nil
+	return suite, nil
 }
 
 // isQuantumResistant reports whether a CEK encrypted under alg stays confidential against a quantum computer.
@@ -59,7 +89,7 @@ func isQuantumResistant(alg KeyAlgorithm) bool {
 		PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW:
 		return true
 	default:
-		return isHPKE(alg)
+		return isPostQuantumHPKE(alg)
 	}
 }
 
@@ -73,7 +103,7 @@ func checkQuantumResistantRecipients(recipients []Recipient) error {
 
 	for _, recipient := range recipients {
 		switch {
-		case isHPKE(recipient.Algorithm):
+		case isPostQuantumHPKE(recipient.Algorithm):
 			pq = recipient.Algorithm
 		case !isQuantumResistant(recipient.Algorithm):
 			traditional = recipient.Algorithm
@@ -108,7 +138,7 @@ type hpkeKeyDecrypter struct {
 // newHPKERecipient creates a recipient for an HPKE public key. The caller has to set contentAlg on the key encrypter
 // before it is used.
 func newHPKERecipient(alg KeyAlgorithm, publicKey hpke.PublicKey) (recipientKeyInfo, error) {
-	if err := checkHPKEAlg(alg, publicKey.KEM()); err != nil {
+	if _, err := checkHPKEAlg(alg, publicKey.KEM()); err != nil {
 		return recipientKeyInfo{}, err
 	}
 
@@ -118,8 +148,28 @@ func newHPKERecipient(alg KeyAlgorithm, publicKey hpke.PublicKey) (recipientKeyI
 	}, nil
 }
 
+// newHPKERecipientFromEC creates a recipient for an EC public key.
+func newHPKERecipientFromEC(alg KeyAlgorithm, publicKey *ecdsa.PublicKey) (recipientKeyInfo, error) {
+	if publicKey == nil || publicKey.Curve == nil || publicKey.X == nil || publicKey.Y == nil {
+		return recipientKeyInfo{}, errors.New("invalid public key")
+	}
+
+	ecdhKey, err := publicKey.ECDH()
+	if err != nil {
+		return recipientKeyInfo{}, fmt.Errorf("invalid public key: %w", err)
+	}
+
+	hpkeKey, err := hpke.NewDHKEMPublicKey(ecdhKey)
+	if err != nil {
+		return recipientKeyInfo{}, fmt.Errorf("invalid public key: %w", err)
+	}
+
+	return newHPKERecipient(alg, hpkeKey)
+}
+
 func (ctx *hpkeKeyEncrypter) encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) {
-	if err := checkHPKEAlg(alg, ctx.publicKey.KEM()); err != nil {
+	suite, err := checkHPKEAlg(alg, ctx.publicKey.KEM())
+	if err != nil {
 		return recipientInfo{}, err
 	}
 
@@ -127,7 +177,7 @@ func (ctx *hpkeKeyEncrypter) encryptKey(cek []byte, alg KeyAlgorithm) (recipient
 		return recipientInfo{}, errors.New("go-jose/go-jose: missing content encryption algorithm")
 	}
 
-	encapsulated, sender, err := hpke.NewSender(ctx.publicKey, hpkeKDF(), hpkeAEAD(), hpkeRecipientInfo(ctx.contentAlg))
+	encapsulated, sender, err := hpke.NewSender(ctx.publicKey, suite.kdf, suite.aead, hpkeRecipientInfo(ctx.contentAlg))
 	if err != nil {
 		return recipientInfo{}, err
 	}
@@ -154,7 +204,8 @@ func (ctx *hpkeKeyDecrypter) decryptKey(headers rawHeader, recipient *recipientI
 		return nil, errors.New("go-jose/go-jose: missing recipient")
 	}
 
-	if err := checkHPKEAlg(headers.getAlgorithm(), ctx.privateKey.KEM()); err != nil {
+	suite, err := checkHPKEAlg(headers.getAlgorithm(), ctx.privateKey.KEM())
+	if err != nil {
 		return nil, err
 	}
 
@@ -172,7 +223,7 @@ func (ctx *hpkeKeyDecrypter) decryptKey(headers rawHeader, recipient *recipientI
 		return nil, errors.New("go-jose/go-jose: missing ek header")
 	}
 
-	receiver, err := hpke.NewRecipient(encapsulated.bytes(), ctx.privateKey, hpkeKDF(), hpkeAEAD(), hpkeRecipientInfo(headers.getEncryption()))
+	receiver, err := hpke.NewRecipient(encapsulated.bytes(), ctx.privateKey, suite.kdf, suite.aead, hpkeRecipientInfo(headers.getEncryption()))
 	if err != nil {
 		return nil, ErrCryptoFailure
 	}
@@ -213,7 +264,13 @@ func hpkeJWKPublic(k *JSONWebKey) (hpke.PublicKey, bool, error) {
 		return nil, true, errors.New("go-jose/go-jose: a JWK holding an HPKE key requires an algorithm")
 	}
 
-	if err := checkHPKEAlg(KeyAlgorithm(k.Algorithm), pub.KEM()); err != nil {
+	suite, err := checkHPKEAlg(KeyAlgorithm(k.Algorithm), pub.KEM())
+	if err == nil && !suite.postQuantum {
+		// The JWK of these algorithms is an EC key, which is represented by an *ecdsa.PublicKey or *ecdsa.PrivateKey.
+		err = ErrUnsupportedKeyType
+	}
+
+	if err != nil {
 		return nil, true, fmt.Errorf("go-jose/go-jose: JWK algorithm %q does not match the HPKE key: %w", k.Algorithm, err)
 	}
 
@@ -246,10 +303,10 @@ func hpkeRawJWK(k *JSONWebKey) (*rawJSONWebKey, bool, error) {
 	return raw, true, nil
 }
 
-// hpkeParseJWK builds an HPKE key from an AKP JWK whose "alg" is an HPKE Key Encryption algorithm.
+// hpkeParseJWK builds an HPKE key from an AKP JWK whose "alg" is a post-quantum HPKE Key Encryption algorithm.
 func hpkeParseJWK(raw *rawJSONWebKey) (any, error) {
-	kem, ok := hpkeKEM(KeyAlgorithm(raw.Alg))
-	if !ok {
+	suite, ok := getHPKESuite(KeyAlgorithm(raw.Alg))
+	if !ok || !suite.postQuantum {
 		return nil, ErrUnsupportedKeyType
 	}
 
@@ -258,7 +315,7 @@ func hpkeParseJWK(raw *rawJSONWebKey) (any, error) {
 	}
 
 	if raw.Priv == nil {
-		publicKey, err := kem.NewPublicKey(raw.Pub.bytes())
+		publicKey, err := suite.kem.NewPublicKey(raw.Pub.bytes())
 		if err != nil {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid AKP public key: %w", err)
 		}
@@ -266,7 +323,7 @@ func hpkeParseJWK(raw *rawJSONWebKey) (any, error) {
 		return publicKey, nil
 	}
 
-	privateKey, err := kem.NewPrivateKey(raw.Priv.bytes())
+	privateKey, err := suite.kem.NewPrivateKey(raw.Priv.bytes())
 	if err != nil {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid AKP private key: %w", err)
 	}

@@ -144,6 +144,18 @@ const (
 	PBES2_HS512_A256KW = KeyAlgorithm("PBES2-HS512+A256KW") // PBES2 + HMAC-SHA512 + AES key wrap (256)
 )
 
+// HPKE key management algorithms, which encrypt the content encryption key with HPKE using an elliptic curve. They are not
+// quantum-resistant.
+//
+// Experimental: these implement draft-ietf-jose-hpke-encrypt-22, whose identifiers are registered with IANA. They may
+// be changed incompatibly, or removed, in any release until the draft is published as an RFC.
+const (
+	HPKE_0_KE = KeyAlgorithm("HPKE-0-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-128-GCM
+	HPKE_1_KE = KeyAlgorithm("HPKE-1-KE") // HPKE key encryption using P-384, HKDF-SHA384 and AES-256-GCM
+	HPKE_2_KE = KeyAlgorithm("HPKE-2-KE") // HPKE key encryption using P-521, HKDF-SHA512 and AES-256-GCM
+	HPKE_7_KE = KeyAlgorithm("HPKE-7-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-256-GCM
+)
+
 // Post-quantum key management algorithms, which encrypt the content encryption key with HPKE using SHAKE256 and
 // AES-256-GCM.
 //
