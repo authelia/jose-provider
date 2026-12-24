@@ -1,4 +1,3 @@
-// SPDX-FileCopyrightText: 2026 The Go JOSE Authors.
 // SPDX-FileCopyrightText: 2026 Authelia
 //
 // SPDX-License-Identifier: Apache-2.0
