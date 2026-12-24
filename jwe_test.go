@@ -270,7 +270,7 @@ func TestCompactSerializeAuthData(t *testing.T) {
 	}{
 		{"ShouldSerializeNilAuthData", encrypt(nil), nil},
 		{"ShouldRefuseAuthData", encrypt([]byte("aad")), ErrNotSupported},
-		{"ShouldRefuseEmptyAuthData", encrypt([]byte{}), ErrNotSupported},
+		{"ShouldSerializeEmptyAuthData", encrypt([]byte{}), nil},
 		{"ShouldSerializeParsedWithoutAuthData", parse(nil, unedited), nil},
 		{"ShouldSerializeParsedEmptyAuthData", parse(nil, withMember(`"aad":""`)), nil},
 		{"ShouldSerializeParsedNullAuthData", parse(nil, withMember(`"aad":null`)), nil},
@@ -417,6 +417,45 @@ func TestSerializeParsedEncryptionKeepsProtectedHeader(t *testing.T) {
 		requireDecrypts(t, token)
 		requireDecrypts(t, parse(t, token).FullSerialize())
 	})
+}
+
+// RFC 7516 Section 7.2.1: the "aad" member MUST be absent when the JWE AAD value is empty.
+func TestEncryptWithEmptyAuthData(t *testing.T) {
+	key := []byte("1234567890123456")
+	plaintext := []byte("plaintext")
+
+	encrypter, err := NewEncrypter(A128GCM, Recipient{Algorithm: DIRECT, Key: key}, nil)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name string
+		aad  []byte
+	}{
+		{"ShouldOmitNil", nil},
+		{"ShouldOmitEmpty", []byte{}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			obj, err := encrypter.EncryptWithAuthData(plaintext, tc.aad)
+			require.NoError(t, err)
+			assert.Nil(t, obj.GetAuthData())
+
+			serialized := obj.FullSerialize()
+
+			var members map[string]any
+
+			require.NoError(t, json.Unmarshal([]byte(serialized), &members))
+			assert.NotContains(t, members, "aad")
+
+			parsed, err := ParseEncryptedJSON(serialized, []KeyAlgorithm{DIRECT}, []ContentEncryption{A128GCM})
+			require.NoError(t, err)
+
+			actual, err := parsed.Decrypt(key)
+			require.NoError(t, err)
+			assert.Equal(t, plaintext, actual)
+		})
+	}
 }
 
 func TestVectorsJWE(t *testing.T) {
