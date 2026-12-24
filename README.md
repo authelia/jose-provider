@@ -105,7 +105,7 @@ toolchain is rarely a breaking change.
 | `OKP` keys                                           |    ✅     | [RFC 8037]    | Ed25519 only                   |
 | `oct` keys                                           |    ✅     | [RFC 7518]    |                                |
 | `AKP` keys                                           |    ✅     | [RFC 9964]    | ML-DSA; requires Go 1.27       |
-| JWK Sets                                             |    ✅     | [RFC 7517]    |                                |
+| JWK Sets                                             |    ✅     | [RFC 7517]    | Has a public only parser       |
 | `use`, `key_ops` and `alg` enforcement               |    ✅     | [RFC 7517]    |                                |
 | Certificate chains (`x5c`, `x5t`, `x5t#S256`, `x5u`) |    ✅     | [RFC 7517]    | `x5u` is not dereferenced      |
 | Thumbprints                                          |    ✅     | [RFC 7638]    | Not computed for `oct` keys    |
