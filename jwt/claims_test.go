@@ -24,7 +24,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 func TestEncodeClaims(t *testing.T) {

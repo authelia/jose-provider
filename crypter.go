@@ -22,7 +22,7 @@ import (
 	"errors"
 	"fmt"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // Encrypter represents an encrypter which produces an encrypted JWE object.

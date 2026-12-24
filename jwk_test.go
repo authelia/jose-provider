@@ -38,7 +38,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // Test chain of two X.509 certificates
@@ -1431,7 +1431,7 @@ func TestJWKSetUnmarshalIgnoresUnusableKeys(t *testing.T) {
 			"ShouldErrorOnKeysMemberWhichIsNotAnArray",
 			`{"keys":{}}`,
 			nil,
-			"json: cannot unmarshal object into Go struct field rawJSONWebKeySet.keys of type []json.RawMessage",
+			"json: cannot unmarshal object into Go struct field rawJSONWebKeySet.keys of type []jsontext.Value",
 		},
 	}
 

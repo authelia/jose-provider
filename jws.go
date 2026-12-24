@@ -23,7 +23,7 @@ import (
 	"fmt"
 	"strings"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // MaxSignatures is the maximum number of signatures in a JWS at parse time.

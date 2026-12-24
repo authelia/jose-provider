@@ -24,7 +24,7 @@ import (
 	"errors"
 	"fmt"
 
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // KeyAlgorithm represents a key management algorithm.

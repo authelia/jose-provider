@@ -31,7 +31,7 @@ import (
 	"math/big"
 
 	josecipher "authelia.com/provider/jose/cipher"
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 // A generic RSA-based encrypter/verifier

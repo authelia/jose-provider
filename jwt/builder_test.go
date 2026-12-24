@@ -35,7 +35,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"authelia.com/provider/jose"
-	"authelia.com/provider/jose/json"
+	"authelia.com/provider/jose/internal/json"
 )
 
 type testClaims struct {
