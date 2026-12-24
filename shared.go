@@ -144,6 +144,19 @@ const (
 	PBES2_HS512_A256KW = KeyAlgorithm("PBES2-HS512+A256KW") // PBES2 + HMAC-SHA512 + AES key wrap (256)
 )
 
+// Post-quantum key management algorithms, which encrypt the content encryption key with HPKE using SHAKE256 and
+// AES-256-GCM.
+//
+// Experimental: these implement draft-ietf-jose-hpke-pq-pqt-02, whose identifiers are not yet registered with IANA.
+// They may be changed incompatibly, or removed, in any release until the draft is published as an RFC.
+const (
+	HPKE_8_KE  = KeyAlgorithm("HPKE-8-KE")  // HPKE key encryption using MLKEM768-P256
+	HPKE_9_KE  = KeyAlgorithm("HPKE-9-KE")  // HPKE key encryption using MLKEM768-X25519
+	HPKE_10_KE = KeyAlgorithm("HPKE-10-KE") // HPKE key encryption using MLKEM1024-P384
+	HPKE_12_KE = KeyAlgorithm("HPKE-12-KE") // HPKE key encryption using ML-KEM-768
+	HPKE_13_KE = KeyAlgorithm("HPKE-13-KE") // HPKE key encryption using ML-KEM-1024
+)
+
 // Signature algorithms
 const (
 	// EdDSA is the polymorphic Edwards-curve identifier from RFC 8037. RFC 9864
@@ -222,6 +235,8 @@ const (
 	headerP2C = "p2c" // *byteBuffer (int)
 	headerP2S = "p2s" // *byteBuffer ([]byte)
 
+	headerEK    = "ek"     // *byteBuffer
+	headerPSKID = "psk_id" // *byteBuffer
 )
 
 // supportedCritical is the set of supported extensions that are understood and processed.
@@ -370,6 +385,11 @@ func (parsed rawHeader) getAPU() (*byteBuffer, error) {
 // getAPV extracts parsed "apv" from the raw JSON.
 func (parsed rawHeader) getAPV() (*byteBuffer, error) {
 	return parsed.getByteBuffer(headerAPV)
+}
+
+// getEK extracts parsed "ek" from the raw JSON.
+func (parsed rawHeader) getEK() (*byteBuffer, error) {
+	return parsed.getByteBuffer(headerEK)
 }
 
 // getIV extracts parsed "iv" from the raw JSON.

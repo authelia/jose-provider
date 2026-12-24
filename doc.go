@@ -15,5 +15,11 @@ ML-DSA (FIPS 204) signing and verification, and the AKP JSON Web Key type, are
 defined by RFC 9964 and require Go 1.27 or later. On earlier toolchains the
 ML-DSA algorithms are recognized but unusable, and AKP keys fail to parse with
 ErrUnsupportedKeyType.
+
+The HPKE-8-KE, HPKE-9-KE, HPKE-10-KE, HPKE-12-KE and HPKE-13-KE key management
+algorithms provide post-quantum encryption with ML-KEM, alone or combined with an
+elliptic curve, using the keys of the crypto/hpke package. They are experimental:
+they implement draft-ietf-jose-hpke-pq-pqt-02, which is not yet an RFC, and may
+change incompatibly or be removed in any release.
 */
 package jose

@@ -7,6 +7,7 @@ package jose
 
 import (
 	"crypto/ecdsa"
+	"crypto/hpke"
 	"crypto/rsa"
 	"errors"
 	"fmt"
@@ -177,6 +178,7 @@ type Recipient struct {
 	//  - ed25519.PublicKey
 	//  - *ecdsa.PublicKey
 	//  - *rsa.PublicKey
+	//  - hpke.PublicKey (experimental)
 	//  - *JSONWebKey
 	//  - JSONWebKey
 	//  - []byte (a symmetric key)
@@ -296,6 +298,9 @@ func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions)
 }
 
 // NewMultiEncrypter creates a multi-encrypter based on the given parameters
+//
+// If any recipient uses a post-quantum algorithm then every recipient has to use a quantum-resistant one, which rules
+// out the RSA and ECDH-ES algorithms.
 func NewMultiEncrypter(enc ContentEncryption, rcpts []Recipient, opts *EncrypterOptions) (Encrypter, error) {
 	cipher := getContentCipher(enc)
 
@@ -332,6 +337,10 @@ func NewMultiEncrypter(enc ContentEncryption, rcpts []Recipient, opts *Encrypter
 	var err error
 
 	if encrypter.apuData, encrypter.apvData, err = ecdhPartyInfo(encrypter.extraHeaders); err != nil {
+		return nil, err
+	}
+
+	if err = checkQuantumResistantRecipients(rcpts); err != nil {
 		return nil, err
 	}
 
@@ -403,6 +412,15 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 
 		er.apuData = ctx.apuData
 		er.apvData = ctx.apvData
+	case HPKE_8_KE, HPKE_9_KE, HPKE_10_KE, HPKE_12_KE, HPKE_13_KE:
+		// "ek" is an output of the encryption, and "psk_id" would claim a mode which is not implemented.
+		if err = checkExtraHeaders(ctx.extraHeaders, headerEK, headerPSKID); err != nil {
+			return err
+		}
+
+		if he, ok := recipientInfo.keyEncrypter.(*hpkeKeyEncrypter); ok {
+			he.contentAlg = ctx.contentAlg
+		}
 	}
 
 	ctx.recipients = append(ctx.recipients, recipientInfo)
@@ -419,6 +437,8 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any) (recipientKeyInfo, er
 		return newRSARecipient(alg, encryptionKey)
 	case *ecdsa.PublicKey:
 		return newECDHRecipient(alg, encryptionKey)
+	case hpke.PublicKey:
+		return newHPKERecipient(alg, encryptionKey)
 	case []byte:
 		return newSymmetricRecipient(alg, encryptionKey)
 	case string:
@@ -450,6 +470,10 @@ func newDecrypter(decryptionKey any) (keyDecrypter, error) {
 		}, nil
 	case *ecdsa.PrivateKey:
 		return &ecDecrypterSigner{
+			privateKey: decryptionKey,
+		}, nil
+	case hpke.PrivateKey:
+		return &hpkeKeyDecrypter{
 			privateKey: decryptionKey,
 		}, nil
 	case []byte:
@@ -510,6 +534,13 @@ func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWe
 	obj.protected.merge(&headers)
 
 	for i, info := range ctx.recipients {
+		// The caller may have changed the extra headers since the recipient was added.
+		if isHPKE(info.keyAlg) {
+			if err = checkExtraHeaders(ctx.extraHeaders, headerEK, headerPSKID); err != nil {
+				return nil, err
+			}
+		}
+
 		recipient, err := info.keyEncrypter.encryptKey(cek, info.keyAlg)
 		if err != nil {
 			return nil, err
@@ -607,6 +638,7 @@ func (ctx *genericEncrypter) Options() EncrypterOptions {
 // and must have one of these types:
 //   - *ecdsa.PrivateKey
 //   - *rsa.PrivateKey
+//   - hpke.PrivateKey (experimental)
 //   - *JSONWebKey
 //   - JSONWebKey
 //   - *JSONWebKeySet

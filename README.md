@@ -45,6 +45,13 @@ toolchain is rarely a breaking change.
 
 ## Feature Support
 
+| Icon | Meaning                                                                                                  |
+|:----:|:---------------------------------------------------------------------------------------------------------|
+|  ✅  | Supported                                                                                                |
+|  🧪  | Experimental; implements a draft specification, and may change incompatibly or be removed in any release |
+|  ❌  | Not supported                                                                                            |
+|  -   | Not applicable                                                                                           |
+
 ### Serialization
 
 | Feature                                    |  JWS  | JWE  | Specification          |
@@ -87,7 +94,10 @@ toolchain is rarely a breaking change.
 | `ECDH-ES`                                                        |    ✅     | [RFC 7518]    | P-256, P-384 and P-521; single recipient only |
 | `ECDH-ES+A128KW`, `ECDH-ES+A192KW`, `ECDH-ES+A256KW`             |    ✅     | [RFC 7518]    | P-256, P-384 and P-521                        |
 | `PBES2-HS256+A128KW`, `PBES2-HS384+A192KW`, `PBES2-HS512+A256KW` |    ✅     | [RFC 7518]    | `p2c` of 1,000 to 1,000,000                   |
+| `HPKE-8-KE`, `HPKE-9-KE`, `HPKE-10-KE`                           |    🧪     | [HPKE PQ]     | ML-KEM with P-256, X25519 and P-384           |
+| `HPKE-12-KE`, `HPKE-13-KE`                                       |    🧪     | [HPKE PQ]     | ML-KEM-768 and ML-KEM-1024                    |
 | `ECDH-ES` with `X25519` or `X448`                                |    ❌     | [RFC 8037]    |                                               |
+| `HPKE-8`, `HPKE-9`, `HPKE-10`, `HPKE-12`, `HPKE-13`              |    ❌     | [HPKE PQ]     | Integrated encryption                         |
 
 ### Content Encryption Algorithms (JWE)
 
@@ -104,7 +114,8 @@ toolchain is rarely a breaking change.
 | `EC` keys                                            |    ✅     | [RFC 7518]    | P-256, P-384 and P-521         |
 | `OKP` keys                                           |    ✅     | [RFC 8037]    | Ed25519 only                   |
 | `oct` keys                                           |    ✅     | [RFC 7518]    |                                |
-| `AKP` keys                                           |    ✅     | [RFC 9964]    | ML-DSA; requires Go 1.27       |
+| `AKP` keys for ML-DSA                                |    ✅     | [RFC 9964]    | Requires Go 1.27               |
+| `AKP` keys for HPKE                                  |    🧪     | [HPKE PQ]     | Requires `Algorithm` to be set |
 | JWK Sets                                             |    ✅     | [RFC 7517]    | Has a public only parser       |
 | `use`, `key_ops` and `alg` enforcement               |    ✅     | [RFC 7517]    |                                |
 | Certificate chains (`x5c`, `x5t`, `x5t#S256`, `x5u`) |    ✅     | [RFC 7517]    | `x5u` is not dereferenced      |
@@ -137,6 +148,7 @@ licensed under the [Creative Commons 4.0 Attribution License](https://creativeco
 
 [Authelia]: https://www.authelia.com
 [go-jose]: https://github.com/go-jose/go-jose
+[HPKE PQ]: https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-pq-pqt/02/
 [REUSE]: https://reuse.software
 [RFC 7515]: https://www.rfc-editor.org/rfc/rfc7515
 [RFC 7516]: https://www.rfc-editor.org/rfc/rfc7516

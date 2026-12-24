@@ -11,6 +11,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/hpke"
 	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -41,9 +42,9 @@ type rawJSONWebKey struct {
 	Y      *byteBuffer `json:"y,omitempty"`
 	N      *byteBuffer `json:"n,omitempty"`
 	E      *byteBuffer `json:"e,omitempty"`
-	// AKP (RFC 9964). "pub" is the encoded public key; "priv" is the 32-byte
-	// seed. An AKP key has no "crv" / "alg" identifies the parameter set, and is
-	// REQUIRED.
+	// AKP (RFC 9964). "pub" is the encoded public key; "priv" is the
+	// encoded private key, which for ML-DSA is the 32-byte seed. An AKP key has
+	// no "crv" / "alg" identifies the parameter set, and is REQUIRED.
 	Pub  *byteBuffer `json:"pub,omitempty"`
 	Priv *byteBuffer `json:"priv,omitempty"`
 	// -- Following fields are only used for private keys --
@@ -74,6 +75,10 @@ type JSONWebKey struct {
 	//  - *ecdsa.PrivateKey
 	//  - *rsa.PublicKey
 	//  - *rsa.PrivateKey
+	//  - *mldsa.PublicKey (requires Go 1.27)
+	//  - *mldsa.PrivateKey (requires Go 1.27)
+	//  - hpke.PublicKey (experimental, requires Algorithm to be set)
+	//  - hpke.PrivateKey (experimental, requires Algorithm to be set)
 	//  - []byte (a symmetric key)
 	//
 	// When marshaling this JSONWebKey into JSON, the "kty" header parameter
@@ -121,7 +126,9 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 		raw, err = fromSymmetricKey(key)
 	default:
 		var ok bool
-		raw, ok, err = mldsaRawJWK(k.Key)
+		if raw, ok, err = mldsaRawJWK(k.Key); !ok {
+			raw, ok, err = hpkeRawJWK(&k)
+		}
 		if !ok {
 			return nil, fmt.Errorf("go-jose/go-jose: unknown key type '%s'", reflect.TypeOf(key))
 		}
@@ -141,7 +148,8 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 
 	if raw.Kty == "AKP" {
 		// RFC 9964 requires "alg" on every AKP key, and mldsaRawJWK already
-		// derived it from the key's parameter set. Rather than let a caller's
+		// derived it from the key's parameter set, while hpkeRawJWK requires the
+		// caller's Algorithm and has checked it against the key. Rather than let a caller's
 		// Algorithm silently overwrite it, treat a disagreement as an error.
 		if k.Algorithm != "" && k.Algorithm != raw.Alg {
 			return nil, fmt.Errorf("go-jose/go-jose: JWK algorithm %q does not match ML-DSA key parameter set %q", k.Algorithm, raw.Alg)
@@ -318,7 +326,15 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 			}
 		}
 	case "AKP":
-		key, err = mldsaParseJWK(&raw, certPub)
+		if isHPKE(KeyAlgorithm(raw.Alg)) {
+			// crypto/x509 decodes no key of this type, so a chain can never be shown to match.
+			if len(certs) > 0 {
+				return errors.New("go-jose/go-jose: invalid JWK, an HPKE key cannot have a certificate chain")
+			}
+			key, err = hpkeParseJWK(&raw)
+		} else {
+			key, err = mldsaParseJWK(&raw, certPub)
+		}
 		if err != nil {
 			return err
 		}
@@ -333,7 +349,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 
 	// crypto/x509 leaves PublicKey nil for a key type it cannot decode rather than failing to parse the certificate,
 	// so a nil certPub with a chain present is a key that cannot be shown to match. keyPub is nil for AKP keys alone,
-	// which mldsaParseJWK has already compared with certPub.
+	// for which mldsaParseJWK has already compared certPub, and an HPKE key has already been refused a chain.
 	if len(certs) > 0 && (certPub == nil || (keyPub != nil && !reflect.DeepEqual(certPub, keyPub))) {
 		return errors.New("go-jose/go-jose: invalid JWK, public keys in key and x5c fields do not match")
 	}
@@ -642,6 +658,16 @@ const rsaThumbprintTemplate = `{"e":"%s","kty":"RSA","n":"%s"}`
 const ecThumbprintTemplate = `{"crv":"%s","kty":"EC","x":"%s","y":"%s"}`
 const edThumbprintTemplate = `{"crv":"%s","kty":"OKP","x":"%s"}`
 
+// akpThumbprintTemplate is the JWK Thumbprint input for AKP keys. RFC 9964
+// gives the required members as "alg", "kty" and "pub"; RFC 7638 requires them
+// in lexicographic order with no whitespace. Note that AKP is the only key type
+// in this package whose thumbprint includes "alg".
+const akpThumbprintTemplate = `{"alg":"%s","kty":"AKP","pub":"%s"}`
+
+func akpThumbprintInput(alg string, pub []byte) string {
+	return fmt.Sprintf(akpThumbprintTemplate, alg, newBuffer(pub).base64())
+}
+
 func ecThumbprintInput(curve elliptic.Curve, x, y *big.Int) (string, error) {
 	if curve == nil || x == nil || y == nil {
 		return "", errors.New("go-jose/go-jose: invalid elliptic key, curve and coordinates are required")
@@ -743,7 +769,9 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 		return key.Public().Thumbprint(hash)
 	default:
 		var ok bool
-		input, ok, err = mldsaThumbprintInput(k.Key)
+		if input, ok, err = mldsaThumbprintInput(k.Key); !ok {
+			input, ok, err = hpkeThumbprintInput(k)
+		}
 		if !ok {
 			return nil, fmt.Errorf("go-jose/go-jose: unknown key type '%s'", reflect.TypeOf(key))
 		}
@@ -761,7 +789,7 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 // IsPublic returns true if the JWK represents a public key (not symmetric, not private).
 func (k *JSONWebKey) IsPublic() bool {
 	switch k.Key.(type) {
-	case *ecdsa.PublicKey, *rsa.PublicKey, ed25519.PublicKey:
+	case *ecdsa.PublicKey, *rsa.PublicKey, ed25519.PublicKey, hpke.PublicKey:
 		return true
 	default:
 		isPublic, ok := mldsaKeyInfo(k.Key)
@@ -806,6 +834,8 @@ func (k *JSONWebKey) Public() JSONWebKey {
 			return JSONWebKey{} // returning invalid key
 		}
 		ret.Key = key.Public()
+	case hpke.PrivateKey:
+		ret.Key = key.PublicKey()
 	default:
 		pub, ok := mldsaPublicOf(k.Key)
 		if !ok {
@@ -883,6 +913,9 @@ func (k *JSONWebKey) Valid() bool {
 			return false
 		}
 	default:
+		if _, ok, err := hpkeJWKPublic(k); ok {
+			return err == nil
+		}
 		_, ok := mldsaKeyInfo(k.Key)
 		return ok
 	}
