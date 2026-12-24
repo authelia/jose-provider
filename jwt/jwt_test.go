@@ -112,6 +112,26 @@ func TestDecodeTokenWithJWKS(t *testing.T) {
 	}
 }
 
+func TestDecodeSymmetricTokenWithJWKS(t *testing.T) {
+	key := jose.JSONWebKey{Key: sharedKey, KeyID: "hk", Algorithm: string(jose.HS256)}
+
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: key}, nil)
+	require.NoError(t, err)
+
+	raw, err := Signed(signer).Claims(Claims{Subject: "subject"}).Serialize()
+	require.NoError(t, err)
+
+	tok, err := ParseSigned(raw, []jose.SignatureAlgorithm{jose.HS256})
+	require.NoError(t, err)
+	require.Len(t, tok.Headers, 1)
+	assert.Equal(t, "hk", tok.Headers[0].KeyID)
+
+	var claims Claims
+
+	require.NoError(t, tok.Claims(&jose.JSONWebKeySet{Keys: []jose.JSONWebKey{key}}, &claims))
+	assert.Equal(t, "subject", claims.Subject)
+}
+
 // TestDecodeTokenWithMismatchedJWKSKID tests a case where the JWT has a KID
 // header which does not match any of the keys in the JWKS.
 func TestDecodeTokenWithMismatchedJWKSKID(t *testing.T) {

@@ -296,7 +296,10 @@ type recipientSigInfo struct {
 	// publicKey returns a synthetic JSONWebKey for the signer.
 	// For opaque signers, it calls OpaqueSigner.Public().
 	publicKey func() *JSONWebKey
-	signer    payloadSigner
+	// keyID is the key ID of a JWK whose signer has no public key, such as an HMAC key. It is held on its own,
+	// rather than in a JSONWebKey returned by publicKey, so that no key is available to embed as the "jwk" header.
+	keyID  string
+	signer payloadSigner
 }
 
 // getPublicKey gets the public key, with a nil check on the func.
@@ -459,6 +462,8 @@ func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey) (recipientSigIn
 		}
 
 		recipient.publicKey = staticPublicKey(&publicKey)
+	} else {
+		recipient.keyID = signingKey.KeyID
 	}
 	return recipient, nil
 }
@@ -500,6 +505,10 @@ func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
 					protected[headerKeyID] = keyID
 				}
 			}
+		} else if recipient.keyID != "" {
+			// There is no public key to embed, so the header can't contain both, and the RFC 7515 Section 4.1.4 "kid"
+			// is the only hint of which key was used. It is therefore written even when embedJWK is set.
+			protected[headerKeyID] = recipient.keyID
 		}
 
 		if ctx.nonceSource != nil {
