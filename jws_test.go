@@ -1529,3 +1529,60 @@ func TestParseDetachedJSON(t *testing.T) {
 	_, err = ParseSignedJSON(message(""), algs)
 	assert.Error(t, err, "ParseSignedJSON accepted a detached payload")
 }
+
+// RFC 7797 Section 3 requires "b64" to be the same for every signature, whether or not the payload is detached.
+func TestParseSignedJSONRequiresMatchingB64(t *testing.T) {
+	key := []byte("0123456789ABCDEF0123456789ABCDEF")
+	algs := []SignatureAlgorithm{HS256}
+
+	sign := func(payload string, b64 bool) map[string]any {
+		opts := new(SignerOptions)
+		if !b64 {
+			opts.WithBase64(false)
+		}
+
+		signer, err := NewSigner(SigningKey{Algorithm: HS256, Key: key}, opts)
+		require.NoError(t, err)
+
+		obj, err := signer.Sign([]byte(payload))
+		require.NoError(t, err)
+
+		var members map[string]any
+		require.NoError(t, json.Unmarshal([]byte(obj.FullSerialize()), &members))
+		delete(members, "payload")
+
+		return members
+	}
+
+	for _, first := range []bool{true, false} {
+		for _, second := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%t/%t", first, second), func(t *testing.T) {
+				message := map[string]any{"signatures": []any{sign("payload", first), sign("payload", second)}}
+				detached, err := json.Marshal(message)
+				require.NoError(t, err)
+
+				// An empty payload is the same octets under either value.
+				message = map[string]any{"payload": "", "signatures": []any{sign("", first), sign("", second)}}
+				empty, err := json.Marshal(message)
+				require.NoError(t, err)
+
+				obj, errDetached := ParseDetachedJSON(string(detached), []byte("payload"), algs)
+				_, errEmpty := ParseSignedJSON(string(empty), algs)
+
+				if first != second {
+					assert.ErrorIs(t, errDetached, errB64Mismatch)
+					assert.ErrorIs(t, errEmpty, errB64Mismatch)
+
+					return
+				}
+
+				require.NoError(t, errDetached)
+				require.NoError(t, errEmpty)
+
+				_, _, payload, err := obj.VerifyMulti(key)
+				require.NoError(t, err)
+				assert.Equal(t, "payload", string(payload))
+			})
+		}
+	}
+}

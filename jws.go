@@ -554,6 +554,8 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 		obj.Signatures = append(obj.Signatures, signature)
 	}
 
+	var payloadB64 bool
+
 	for i, sig := range parsed.Signatures {
 		protected, err := parseProtectedHeader(sig.Protected)
 		if err != nil {
@@ -630,18 +632,17 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 			return nil, err
 		}
 
-		payload, err := parsed.Payload.octets(b64)
-		if err != nil {
+		// RFC 7797 Section 3 requires "b64" to be the same for every signature. The values are compared rather than the
+		// payloads they give, as a detached payload is the same under either.
+		if i == 0 {
+			payloadB64 = b64
+		} else if b64 != payloadB64 {
+			return nil, errB64Mismatch
+		}
+
+		if obj.payload, err = parsed.Payload.octets(b64); err != nil {
 			return nil, err
 		}
-
-		// "b64" governs how the shared payload member is read, so signatures which disagree about it leave the
-		// payload with no single meaning.
-		if i > 0 && !bytes.Equal(payload, obj.payload) {
-			return nil, errors.New("go-jose/go-jose: signatures disagree about the b64 header parameter")
-		}
-
-		obj.payload = payload
 	}
 
 	return obj, nil
@@ -651,6 +652,7 @@ const tokenDelim = "."
 
 var (
 	errCompactWhitespace  = errors.New("go-jose/go-jose: compact JWS format must not contain whitespace")
+	errB64Mismatch        = errors.New("go-jose/go-jose: signatures disagree about the b64 header parameter")
 	errPayloadNotDetached = errors.New("go-jose/go-jose: payload is not detached")
 )
 
