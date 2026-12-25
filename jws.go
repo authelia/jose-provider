@@ -257,7 +257,8 @@ func ParseSignedCompact(
 	return parseSignedCompact(signature, nil, signatureAlgorithms)
 }
 
-// ParseDetached parses a signed message in compact serialization format with detached payload.
+// ParseDetached parses a signed message in compact serialization format with detached payload. Use ParseDetachedJSON
+// for the JSON serialization.
 // Validation fails if the JWS is signed with an algorithm that isn't in the provided list of
 // signature algorithms. Applications should decide for themselves which signature algorithms are
 // acceptable. If you're not sure which signature algorithms your application might receive, consult
@@ -279,6 +280,28 @@ func ParseDetached(
 		return nil, errors.New("go-jose/go-jose: nil payload")
 	}
 	return parseSignedCompact(strings.TrimSpace(signature), payload, signatureAlgorithms)
+}
+
+// ParseDetachedJSON parses a signed message in JWS JSON Serialization with detached payload. RFC 7515 Appendix F
+// detaches it by deleting the "payload" member, and other implementations leave the member as an empty string, so both
+// are accepted. A message which has any other "payload" is rejected, as are messages with more than [MaxSignatures]
+// signatures. The signatures do not get validated during parsing. Call Verify() or VerifyMulti() after parsing to
+// validate them.
+//
+// https://datatracker.ietf.org/doc/html/rfc7515#appendix-F
+//
+// The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
+// It must be non-empty. Non-matching algorithms cause a parse error.
+func ParseDetachedJSON(
+	signature string,
+	payload []byte,
+	signatureAlgorithms []SignatureAlgorithm,
+) (*JSONWebSignature, error) {
+	if payload == nil {
+		return nil, errors.New("go-jose/go-jose: nil payload")
+	}
+
+	return parseSignedJSON(signature, payload, signatureAlgorithms)
 }
 
 // Get a header value
@@ -342,6 +365,11 @@ func ParseSignedJSON(
 	input string,
 	signatureAlgorithms []SignatureAlgorithm,
 ) (*JSONWebSignature, error) {
+	return parseSignedJSON(input, nil, signatureAlgorithms)
+}
+
+// parseSignedJSON parses the JSON serialization. The payload is nil unless it is detached.
+func parseSignedJSON(input string, payload []byte, signatureAlgorithms []SignatureAlgorithm) (*JSONWebSignature, error) {
 	if len(input) == 0 {
 		return nil, errEmptyInput
 	}
@@ -359,6 +387,20 @@ func ParseSignedJSON(
 		return nil, err
 	} else if mixed {
 		return nil, errors.New("go-jose/go-jose: JWS carries both signatures and flattened signature members")
+	}
+
+	if payload != nil {
+		// Presence is checked on the member itself, as a null value decodes to the same nil as an absent one.
+		var members map[string]json.RawMessage
+		if err = json.Unmarshal([]byte(input), &members); err != nil {
+			return nil, err
+		}
+
+		if member, ok := members["payload"]; ok && string(member) != `""` {
+			return nil, errPayloadNotDetached
+		}
+
+		parsed.Payload = resolvedPayload(payload)
 	}
 
 	return parsed.sanitized(signatureAlgorithms)
@@ -598,6 +640,11 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 
 const tokenDelim = "."
 
+var (
+	errCompactWhitespace  = errors.New("go-jose/go-jose: compact JWS format must not contain whitespace")
+	errPayloadNotDetached = errors.New("go-jose/go-jose: payload is not detached")
+)
+
 // parseSignedCompact parses a message in compact format.
 func parseSignedCompact(
 	input string,
@@ -606,10 +653,6 @@ func parseSignedCompact(
 ) (*JSONWebSignature, error) {
 	if len(input) == 0 {
 		return nil, errEmptyInput
-	}
-
-	if containsWhitespace(input) {
-		return nil, errors.New("go-jose/go-jose: compact JWS format must not contain whitespace")
 	}
 
 	protected, s, ok := strings.Cut(input, tokenDelim)
@@ -625,7 +668,11 @@ func parseSignedCompact(
 	}
 
 	if claims != "" && payload != nil {
-		return nil, fmt.Errorf("go-jose/go-jose: payload is not detached")
+		return nil, errPayloadNotDetached
+	}
+
+	if containsWhitespace(protected) || containsWhitespace(sig) {
+		return nil, errCompactWhitespace
 	}
 
 	rawProtected, err := base64URLDecode(protected)
@@ -647,6 +694,10 @@ func parseSignedCompact(
 		b64, err := payloadIsBase64(protectedHeader)
 		if err != nil {
 			return nil, err
+		}
+
+		if containsWhitespace(claims) {
+			return nil, errCompactWhitespace
 		}
 
 		if b64 {
@@ -710,8 +761,7 @@ func (obj JSONWebSignature) compactSerialize(detached bool) (string, error) {
 	}
 
 	// RFC 7797 Section 5.2: a '.' in an unencoded non-detached payload would be read as a segment separator. The
-	// compact serialization carries no whitespace either, which parsing enforces, so a payload with any would
-	// produce a token this package could not read back.
+	// whitespace which parsing refuses would produce a token this package could not read back.
 	if bytes.ContainsRune(payload, '.') || containsWhitespace(string(payload)) {
 		return "", ErrNotSupported
 	}

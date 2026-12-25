@@ -1478,3 +1478,54 @@ func TestParseSignedMaxSignaturesCountsSingleSignature(t *testing.T) {
 		})
 	}
 }
+
+// RFC 7515 Appendix F.
+func TestParseDetachedJSON(t *testing.T) {
+	key := []byte("0123456789ABCDEF0123456789ABCDEF")
+	algs := []SignatureAlgorithm{HS256}
+
+	signer, err := NewSigner(SigningKey{Algorithm: HS256, Key: key}, nil)
+	require.NoError(t, err)
+
+	obj, err := signer.Sign([]byte("payload"))
+	require.NoError(t, err)
+
+	var members map[string]any
+	require.NoError(t, json.Unmarshal([]byte(obj.FullSerialize()), &members))
+
+	message := func(payload string) string {
+		return fmt.Sprintf(`{%s"protected":%q,"signature":%q}`, payload, members["protected"], members["signature"])
+	}
+
+	for _, member := range []string{"", `"payload":"",`} {
+		parsed, err := ParseDetachedJSON(message(member), []byte("payload"), algs)
+		require.NoError(t, err)
+
+		output, err := parsed.Verify(key)
+		require.NoError(t, err)
+		assert.Equal(t, "payload", string(output))
+
+		parsed, err = ParseDetachedJSON(message(member), []byte("other"), algs)
+		require.NoError(t, err)
+
+		_, err = parsed.Verify(key)
+		assert.ErrorIs(t, err, ErrCryptoFailure)
+	}
+
+	for _, member := range []string{`"payload":null,`, `"payload":"cGF5bG9hZA",`, `"payload":" ",`} {
+		_, err = ParseDetachedJSON(message(member), []byte("payload"), algs)
+		assert.ErrorIs(t, err, errPayloadNotDetached, member)
+	}
+
+	_, err = ParseDetachedJSON(message(""), nil, algs)
+	assert.Error(t, err, "accepted a nil payload")
+
+	_, err = ParseDetachedJSON("", []byte("payload"), algs)
+	assert.ErrorIs(t, err, errEmptyInput)
+
+	_, err = ParseDetachedJSON(message(""), []byte("payload"), []SignatureAlgorithm{HS512})
+	assert.Error(t, err, "accepted an algorithm which is not allowed")
+
+	_, err = ParseSignedJSON(message(""), algs)
+	assert.Error(t, err, "ParseSignedJSON accepted a detached payload")
+}

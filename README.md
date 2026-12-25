@@ -59,7 +59,7 @@ toolchain is rarely a breaking change.
 | Compact Serialization                      |  ✅   |  ✅  | [RFC 7515], [RFC 7516] |
 | JSON Serialization (General and Flattened) |  ✅   |  ✅  | [RFC 7515], [RFC 7516] |
 | Multiple Signatures / Recipients           |  ✅   |  ✅  | [RFC 7515], [RFC 7516] |
-| Detached Payload                           |  ✅   |  -   | [RFC 7515] Appendix F  |
+| Detached Payload (Compact and JSON)        |  ✅   |  -   | [RFC 7515] Appendix F  |
 | Unencoded Payload (`b64`)                  |  ✅   |  -   | [RFC 7797]             |
 | Additional Authenticated Data (`aad`)      |   -   |  ✅  | [RFC 7516]             |
 | Compression (`zip`: `DEF`)                 |   -   |  ✅  | [RFC 7516], [RFC 7518] |
