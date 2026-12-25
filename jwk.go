@@ -1571,7 +1571,9 @@ func checkKeyOps(use string, keyOps []string) error {
 // distinct, so a set which reuses one across an encryption key and a signing key, or across two algorithms, is
 // well formed. Candidates are therefore narrowed by the "use" and "alg" members of each JWK rather than resolved
 // to a single key here, and the caller tries each in turn.
-func tryJWKS(key any, header Header, use string, ops []string) ([]any, error) {
+//
+// The enc parameter is the content encryption algorithm of a JWE, and is empty for a JWS.
+func tryJWKS(key any, header Header, enc ContentEncryption, use string, ops []string) ([]any, error) {
 	var jwks JSONWebKeySet
 
 	switch jwksType := key.(type) {
@@ -1585,7 +1587,7 @@ func tryJWKS(key any, header Header, use string, ops []string) ([]any, error) {
 		jwks = jwksType
 	default:
 		// If the specified key is not a JWKS, return as is.
-		if err := checkSuitableJWK(key, use, header.Algorithm, ops); err != nil {
+		if err := checkSuitableJWK(key, use, header.Algorithm, enc, ops); err != nil {
 			return nil, err
 		}
 
@@ -1602,7 +1604,7 @@ func tryJWKS(key any, header Header, use string, ops []string) ([]any, error) {
 	var keys []any
 
 	for _, jwk := range jwks.Key(kid) {
-		if !jwk.suitableFor(use, header.Algorithm, ops) {
+		if !jwk.suitableFor(use, header.Algorithm, enc, ops) {
 			continue
 		}
 
@@ -1616,7 +1618,7 @@ func tryJWKS(key any, header Header, use string, ops []string) ([]any, error) {
 	return keys, nil
 }
 
-func checkSuitableJWK(key any, use, alg string, ops []string) error {
+func checkSuitableJWK(key any, use, alg string, enc ContentEncryption, ops []string) error {
 	var jwk *JSONWebKey
 
 	switch k := key.(type) {
@@ -1626,7 +1628,7 @@ func checkSuitableJWK(key any, use, alg string, ops []string) error {
 		jwk = k
 	}
 
-	if jwk == nil || jwk.suitableFor(use, alg, ops) {
+	if jwk == nil || jwk.suitableFor(use, alg, enc, ops) {
 		return nil
 	}
 
@@ -1638,7 +1640,9 @@ func checkSuitableJWK(key any, use, alg string, ops []string) error {
 // RFC 7517 Section 4.2 and Section 4.4 make the "use" and "alg" members optional, and both are advisory rather
 // than binding on the recipient. A key which omits one is therefore a candidate whatever the message asks for;
 // only a key which states a purpose or an algorithm and contradicts the message is dropped.
-func (k JSONWebKey) suitableFor(use, alg string, ops []string) bool {
+//
+// The enc parameter is the content encryption algorithm of a JWE, and is empty where there is none.
+func (k JSONWebKey) suitableFor(use, alg string, enc ContentEncryption, ops []string) bool {
 	if k.Use != "" && use != "" && k.Use != use {
 		return false
 	}
@@ -1648,6 +1652,13 @@ func (k JSONWebKey) suitableFor(use, alg string, ops []string) bool {
 	}
 
 	if k.Algorithm == "" || alg == "" || k.Algorithm == alg {
+		return true
+	}
+
+	// RFC 7518 Section 4.5 has "dir" use the key as the content encryption key, so the algorithm it is intended for
+	// may be the "enc" of the message, as RFC 7520 Section 5.6 has it. With any other "alg" the key does not encrypt
+	// the content.
+	if alg == string(DIRECT) && enc != "" && k.Algorithm == string(enc) {
 		return true
 	}
 

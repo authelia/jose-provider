@@ -21,6 +21,15 @@ import (
 // If modifying MaxSignatures, do it before any parsing occurs.
 var MaxSignatures = 32
 
+// RejectCompactPayloadSpaces has spaces refused in the unencoded payload of a compact serialization, both when parsing
+// and when serializing. RFC 7797 Section 5.2 permits them where the application can transmit the token without
+// modification, so they are accepted unless this is set. Set it where tokens pass through something which treats a
+// space as a separator, such as an HTTP header. Other whitespace is always refused, and so is a space anywhere else in
+// the token.
+//
+// If modifying RejectCompactPayloadSpaces, do it before any parsing or serializing occurs.
+var RejectCompactPayloadSpaces = false
+
 // rawPayload is the payload member of a JWS.
 //
 // RFC 7797 lets a JWS carry its payload either base64url encoded or literally, selected by the "b64" header
@@ -257,7 +266,8 @@ func ParseSignedCompact(
 	return parseSignedCompact(signature, nil, signatureAlgorithms)
 }
 
-// ParseDetached parses a signed message in compact serialization format with detached payload.
+// ParseDetached parses a signed message in compact serialization format with detached payload. Use ParseDetachedJSON
+// for the JSON serialization.
 // Validation fails if the JWS is signed with an algorithm that isn't in the provided list of
 // signature algorithms. Applications should decide for themselves which signature algorithms are
 // acceptable. If you're not sure which signature algorithms your application might receive, consult
@@ -279,6 +289,28 @@ func ParseDetached(
 		return nil, errors.New("go-jose/go-jose: nil payload")
 	}
 	return parseSignedCompact(strings.TrimSpace(signature), payload, signatureAlgorithms)
+}
+
+// ParseDetachedJSON parses a signed message in JWS JSON Serialization with detached payload. RFC 7515 Appendix F
+// detaches it by deleting the "payload" member, and other implementations leave the member as an empty string, so both
+// are accepted. A message which has any other "payload" is rejected, as are messages with more than [MaxSignatures]
+// signatures. The signatures do not get validated during parsing. Call Verify() or VerifyMulti() after parsing to
+// validate them.
+//
+// https://datatracker.ietf.org/doc/html/rfc7515#appendix-F
+//
+// The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
+// It must be non-empty. Non-matching algorithms cause a parse error.
+func ParseDetachedJSON(
+	signature string,
+	payload []byte,
+	signatureAlgorithms []SignatureAlgorithm,
+) (*JSONWebSignature, error) {
+	if payload == nil {
+		return nil, errors.New("go-jose/go-jose: nil payload")
+	}
+
+	return parseSignedJSON(signature, payload, signatureAlgorithms)
 }
 
 // Get a header value
@@ -342,6 +374,11 @@ func ParseSignedJSON(
 	input string,
 	signatureAlgorithms []SignatureAlgorithm,
 ) (*JSONWebSignature, error) {
+	return parseSignedJSON(input, nil, signatureAlgorithms)
+}
+
+// parseSignedJSON parses the JSON serialization. The payload is nil unless it is detached.
+func parseSignedJSON(input string, payload []byte, signatureAlgorithms []SignatureAlgorithm) (*JSONWebSignature, error) {
 	if len(input) == 0 {
 		return nil, errEmptyInput
 	}
@@ -359,6 +396,20 @@ func ParseSignedJSON(
 		return nil, err
 	} else if mixed {
 		return nil, errors.New("go-jose/go-jose: JWS carries both signatures and flattened signature members")
+	}
+
+	if payload != nil {
+		// Presence is checked on the member itself, as a null value decodes to the same nil as an absent one.
+		var members map[string]json.RawMessage
+		if err = json.Unmarshal([]byte(input), &members); err != nil {
+			return nil, err
+		}
+
+		if member, ok := members["payload"]; ok && string(member) != `""` {
+			return nil, errPayloadNotDetached
+		}
+
+		parsed.Payload = resolvedPayload(payload)
 	}
 
 	return parsed.sanitized(signatureAlgorithms)
@@ -503,6 +554,8 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 		obj.Signatures = append(obj.Signatures, signature)
 	}
 
+	var payloadB64 bool
+
 	for i, sig := range parsed.Signatures {
 		protected, err := parseProtectedHeader(sig.Protected)
 		if err != nil {
@@ -579,24 +632,39 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 			return nil, err
 		}
 
-		payload, err := parsed.Payload.octets(b64)
-		if err != nil {
+		// RFC 7797 Section 3 requires "b64" to be the same for every signature. The values are compared rather than the
+		// payloads they give, as a detached payload is the same under either.
+		if i == 0 {
+			payloadB64 = b64
+		} else if b64 != payloadB64 {
+			return nil, errB64Mismatch
+		}
+
+		if obj.payload, err = parsed.Payload.octets(b64); err != nil {
 			return nil, err
 		}
-
-		// "b64" governs how the shared payload member is read, so signatures which disagree about it leave the
-		// payload with no single meaning.
-		if i > 0 && !bytes.Equal(payload, obj.payload) {
-			return nil, errors.New("go-jose/go-jose: signatures disagree about the b64 header parameter")
-		}
-
-		obj.payload = payload
 	}
 
 	return obj, nil
 }
 
 const tokenDelim = "."
+
+var (
+	errCompactWhitespace  = errors.New("go-jose/go-jose: compact JWS format must not contain whitespace")
+	errB64Mismatch        = errors.New("go-jose/go-jose: signatures disagree about the b64 header parameter")
+	errPayloadNotDetached = errors.New("go-jose/go-jose: payload is not detached")
+)
+
+// hasCompactPayloadWhitespace reports whether the payload segment of a compact serialization has whitespace it must not
+// have. RFC 7797 Section 5.2 permits only the ASCII space, and only when the payload is unencoded.
+func hasCompactPayloadWhitespace(payload string, b64 bool) bool {
+	if !b64 && !RejectCompactPayloadSpaces {
+		payload = strings.ReplaceAll(payload, " ", "")
+	}
+
+	return containsWhitespace(payload)
+}
 
 // parseSignedCompact parses a message in compact format.
 func parseSignedCompact(
@@ -606,10 +674,6 @@ func parseSignedCompact(
 ) (*JSONWebSignature, error) {
 	if len(input) == 0 {
 		return nil, errEmptyInput
-	}
-
-	if containsWhitespace(input) {
-		return nil, errors.New("go-jose/go-jose: compact JWS format must not contain whitespace")
 	}
 
 	protected, s, ok := strings.Cut(input, tokenDelim)
@@ -625,7 +689,11 @@ func parseSignedCompact(
 	}
 
 	if claims != "" && payload != nil {
-		return nil, fmt.Errorf("go-jose/go-jose: payload is not detached")
+		return nil, errPayloadNotDetached
+	}
+
+	if containsWhitespace(protected) || containsWhitespace(sig) {
+		return nil, errCompactWhitespace
 	}
 
 	rawProtected, err := base64URLDecode(protected)
@@ -647,6 +715,10 @@ func parseSignedCompact(
 		b64, err := payloadIsBase64(protectedHeader)
 		if err != nil {
 			return nil, err
+		}
+
+		if hasCompactPayloadWhitespace(claims, b64) {
+			return nil, errCompactWhitespace
 		}
 
 		if b64 {
@@ -710,9 +782,8 @@ func (obj JSONWebSignature) compactSerialize(detached bool) (string, error) {
 	}
 
 	// RFC 7797 Section 5.2: a '.' in an unencoded non-detached payload would be read as a segment separator. The
-	// compact serialization carries no whitespace either, which parsing enforces, so a payload with any would
-	// produce a token this package could not read back.
-	if bytes.ContainsRune(payload, '.') || containsWhitespace(string(payload)) {
+	// whitespace which parsing refuses would produce a token this package could not read back.
+	if bytes.ContainsRune(payload, '.') || hasCompactPayloadWhitespace(string(payload), false) {
 		return "", ErrNotSupported
 	}
 

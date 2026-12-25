@@ -654,6 +654,52 @@ func TestSingleJWKUseAndAlgorithmAreEnforced(t *testing.T) {
 	assert.ErrorIs(t, err, ErrUnsuitableKey, "NewEncrypter(dir): got %v, want %v", err, ErrUnsuitableKey)
 }
 
+// RFC 7517 Section 4.4 and RFC 7518 Section 4.5: a key used with "dir" is the content encryption key, so its "alg" may be
+// the "enc" of the message.
+func TestDirectKeyWithContentEncryptionAlgorithm(t *testing.T) {
+	key := JSONWebKey{Key: bytes.Repeat([]byte{1}, 32), KeyID: "k", Algorithm: string(A256GCM)}
+
+	encrypter, err := NewEncrypter(A256GCM, Recipient{Algorithm: DIRECT, Key: key}, nil)
+	require.NoError(t, err)
+
+	obj, err := encrypter.Encrypt([]byte("plaintext"))
+	require.NoError(t, err)
+
+	for _, k := range []any{key, &key, JSONWebKeySet{Keys: []JSONWebKey{key}}} {
+		plaintext, err := obj.Decrypt(k)
+		require.NoError(t, err)
+		assert.Equal(t, "plaintext", string(plaintext))
+
+		_, _, plaintext, err = obj.DecryptMulti(k)
+		require.NoError(t, err)
+		assert.Equal(t, "plaintext", string(plaintext))
+	}
+
+	// A128CBC-HS256 has a key of the same size.
+	other := key
+	other.Algorithm = string(A128CBC_HS256)
+
+	_, err = NewEncrypter(A256GCM, Recipient{Algorithm: DIRECT, Key: other}, nil)
+	assert.ErrorIs(t, err, ErrUnsuitableKey)
+
+	_, err = obj.Decrypt(other)
+	assert.ErrorIs(t, err, ErrUnsuitableKey)
+
+	_, err = obj.Decrypt(JSONWebKeySet{Keys: []JSONWebKey{other}})
+	assert.ErrorIs(t, err, ErrJWKSKidNotFound)
+
+	// Other algorithms do not encrypt the content with the key.
+	_, err = NewEncrypter(A256GCM, Recipient{Algorithm: A256KW, Key: key}, nil)
+	assert.ErrorIs(t, err, ErrUnsuitableKey)
+
+	encrypter, err = NewEncrypter(A256GCM, Recipient{Algorithm: A256KW, Key: key.Key}, nil)
+	require.NoError(t, err)
+	obj, err = encrypter.Encrypt([]byte("plaintext"))
+	require.NoError(t, err)
+	_, err = obj.Decrypt(key)
+	assert.ErrorIs(t, err, ErrUnsuitableKey)
+}
+
 // RFC 7518 Sections 2, 6.3.1.1 and 6.3.1.2.
 func TestUnmarshalRSAJWKRejectsLeadingZeroOctets(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -2319,7 +2365,7 @@ func TestTryJWKSCandidateSelection(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			keys, err := tryJWKS(&JSONWebKeySet{Keys: tc.keys}, tc.header, tc.use, nil)
+			keys, err := tryJWKS(&JSONWebKeySet{Keys: tc.keys}, tc.header, "", tc.use, nil)
 
 			if tc.expectErr != nil {
 				assert.ErrorIs(t, err, tc.expectErr)
@@ -2337,7 +2383,7 @@ func TestTryJWKSCandidateSelection(t *testing.T) {
 }
 
 func TestTryJWKSPassesThroughNonSetKeys(t *testing.T) {
-	keys, err := tryJWKS(&rsaTestKey.PublicKey, Header{}, jwkUseSignature, jwkOpsVerify)
+	keys, err := tryJWKS(&rsaTestKey.PublicKey, Header{}, "", jwkUseSignature, jwkOpsVerify)
 
 	require.NoError(t, err)
 

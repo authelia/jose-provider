@@ -110,7 +110,7 @@ func newIntegratedEncrypter(enc ContentEncryption, recipient Recipient, opts *En
 		return nil, ErrUnsupportedAlgorithm
 	}
 
-	if err := checkSuitableJWK(recipient.Key, jwkUseEncryption, string(recipient.Algorithm), jweKeyOps(recipient.Algorithm, true)); err != nil {
+	if err := checkSuitableJWK(recipient.Key, jwkUseEncryption, string(recipient.Algorithm), "", jweKeyOps(recipient.Algorithm, true)); err != nil {
 		return nil, err
 	}
 
