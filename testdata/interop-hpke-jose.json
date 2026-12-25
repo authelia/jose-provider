@@ -1,0 +1,443 @@
+{
+  "source": "https://github.com/dajiaji/hpke-js @hpke/jose 0.1.0",
+  "vectors": [
+    {
+      "name": "HPKE-0",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "kddSAY1AViVEmt34fVmOxsxasSCy9FRjjSjiiI3P9WI",
+          "y": "Lnpb-pYbvVxAaAFgST1g_-Ja2LEptEcn_freYR6sYWo",
+          "d": "u-dusUdNFAGNpMEWozTBSFsPqz_Oe8xiSDxbSYM5guU",
+          "alg": "HPKE-0",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "compact": "eyJhbGciOiJIUEtFLTAiLCJraWQiOiJrIn0.BNwnk8KVGqh9py_GWr6rSqcxhKl5-7o4SL2gOtT66NT9OyhNDNH4r_b1lLF07vEO3ya0YGSJTM5WK8NJJZnCgGc..2JAm7F_zlgRtBvluxKmCCXWFHkp_9ytxVrviAWdT7MsfhRkYC00oL2JG-Sb9TLEtAZcUuw."
+    },
+    {
+      "name": "HPKE-0-KE A128GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "ThjSdV3uwP0bMCauo6R_PmHhW4QrG77aHnYU84E3x5M",
+          "y": "lSP9aYw_T10ICFVcF9KEqWK8VcBwHocDqIs9RzIA9l0",
+          "d": "Gqyq2Nc7G3yWwciR2TqBqSZKtHH-8JzOFj0EPu1Rr8k",
+          "alg": "HPKE-0-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMTI4R0NNIn0",
+        "iv": "peCblQf9Ts_4v_bo",
+        "ciphertext": "BzVK54btbRqaOStKCfR3499RU7aVhqi6szKogMoCswKwG5vm",
+        "tag": "xqjJ4sbb1kdvSpjfjuH8vA",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-0-KE",
+              "ek": "BOvBpSJM8mvNPLCv7uzvpEDa9y1g96sYAzAyfOfRYt5O55A_SNqvoI34AWC-nRbDTgaPyBRztEuMG-KRcyMMTaQ",
+              "kid": "k"
+            },
+            "encrypted_key": "M9ukqdR1HG0-LPj0J29PjG-nTreHxd2Vv_IVGNfLU3M"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-0-KE A256GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "senQ9wbGaJWZ7Ugtql0T3_9cPXT6fM6w3Nd8yzmvXpA",
+          "y": "MGy3cOTzaOFqFuds9WWkCdbJMLPrZPLVdVRngfJMp9Y",
+          "d": "nRwLVor0_cyCl_VwSU9khlUwJgS5QmBLBjQARWWQ_zY",
+          "alg": "HPKE-0-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMjU2R0NNIn0",
+        "iv": "78rx18vmb8POGRIK",
+        "ciphertext": "QJ5DMn3F2KsXbWYVLUvUS28Bw-w-GDU9OgY0_CdWn0k4gSPi",
+        "tag": "R7R1zAdcRSclTRAJZqQVwA",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-0-KE",
+              "ek": "BFMWtQh1xR1-DhpbOIdNjXCjTDSqGEy8mmdd7ZfB6wd7TiPPNB1F3YmyF2ib8PpvCgZiV-GszkLbxg9wb65O1-0",
+              "kid": "k"
+            },
+            "encrypted_key": "V8q28P66Uvb4o70ScDGlh0a0YHFA_FauuTtJQm7OqydbRlrI95DU3tIlZonTscue"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-1",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-384",
+          "x": "yMoh1DVYUY_veR0Lr6v1sND6YTkUFVW0C8lsJ3LEWtulGLNrJ8AM-BzoO85Qoixd",
+          "y": "7KNRNh7r5qWjgJ-F3OVRD4C8n9gRbzH3QeQl21qXb7SsTdSrEbLHprJv-ILIIg5c",
+          "d": "N4xr89N-QG-VfIBTI43buqauGceKzYBpBV8b8IFToZcOV7bH_dclO6_Nn9ZCXuKl",
+          "alg": "HPKE-1",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "compact": "eyJhbGciOiJIUEtFLTEiLCJraWQiOiJrIn0.BL40J3HBK2HlWk1Til9WwpD6i2-dVG148AGfRjMDBhuP_epEqCGfsD52S9hay62VIIFm5v87GELLX98zQ9Qbq08Q5ciRQvaTPKCJxJH7mGRH-0E5mJMW3BYrFr-SZYzUxQ..UHVdaMvcq5ldVSYXfce-GNAqzbgWuNiq7uS7vShFfUDVsKl6NBVMtuptsrtLVegM6WzdTQ."
+    },
+    {
+      "name": "HPKE-1-KE A128GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-384",
+          "x": "eF2Q4-Hx7JimxQPmAj5WEXQKCFCD56iYumvHrA4oukNyPi-0K-K7FBejZIIsx8kj",
+          "y": "gQcWI8keZWZ8Fw-yKJswXTxzADIDNffNm9ANcU0MVXfFltJ8k-f7cfjbxGPi6EYS",
+          "d": "9QfRmGuPaSmU7pHKTsSEWcyEF66p67yaZ6D5dhKVYo5kpD1KpViLCmXIM0OS0WLu",
+          "alg": "HPKE-1-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMTI4R0NNIn0",
+        "iv": "bYQ_YrGPPJO61_84",
+        "ciphertext": "TR9eJcckoKEDLg1rVZtPPu6qZ9gCOqEz2Ywp3qWBs0qNqfbs",
+        "tag": "c40CmO5_mWJsI7dxv-39fQ",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-1-KE",
+              "ek": "BInJ-MRtuHmeq2cXFtwpMptNy_s8fuDvmSmk2Q1nGHYyeBg2PpWhfuMJSuLUhBz2pvq5ZUh9ZznLcPfpDFU_sVuYRcesAhvESnh1BixbLfwDTxpIzjB4PISN2VXSf7jGrg",
+              "kid": "k"
+            },
+            "encrypted_key": "GwthQmZA72ICm5tydLggQzTdGohqOSvaCbKoaYOdTzQ"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-1-KE A256GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-384",
+          "x": "NU9husGjbo2Xp1nI0zGqeUTLBPHZgSFhZm0F6kiAyiMbETJEg1NynfRy2QJXB0kn",
+          "y": "WTokSL5LHiUIfOGY-mZG5XApcg6XCrSJLhLabRADBL5IJSjFmEDTfH56cix1XZAT",
+          "d": "a-1nVx81sweg5DBD1DPYvj97NOSedtIbTmarNYdO6SY3-2xHiCAhuDr76XmJrFvh",
+          "alg": "HPKE-1-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMjU2R0NNIn0",
+        "iv": "QrhjXrtaSzfaDZ-d",
+        "ciphertext": "-umNVxiaPDBePEPsDqpHYq_VObBXpeQ_qx5J5ZxBqzAHOK48",
+        "tag": "FOkkAk5vwUQY4yCuzdyGGw",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-1-KE",
+              "ek": "BPddu_L4ZNamt4JHuoe7plouyg8BQK8rVe_KOhmOhWfDl7grZQuzjLNbH6WG67E7ZnUOB94572MVtt2HwWh76oUmUjqbIHphO3IEY5Wq1H8cdfmTmJvQ236s4V6jq1hXpg",
+              "kid": "k"
+            },
+            "encrypted_key": "ChxkbX5_YpOYmukTzzTPYLc-aKZxPbB-Sqlw5tmBJdi9FyJsHV-QooNmeGlS1Hr6"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-2",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-521",
+          "x": "ANkd2EBcUHDoZ4K-AZws2yybfrCKm69ajaxvkGbpwshXKCPNPgw4RDu9ip5WRXSlIClTXhCEnwUmIvLMylGfggVW",
+          "y": "APMF7-eSD5ZEMF8LBmTAXjOelNl6VBng7Cjs0OHSzJyHqrK_1b1YKjYShbT7IXEn9hn1C6uVJpYOHVsPi6vGt5Bj",
+          "d": "AOLJcaGdpqRRk6o6pc7Qupu2JA8HQn_jUeILScgO0fESJn-0mtU-99l5-0xpUR6UuaByt6OWWLusHLD3N68VGT_n",
+          "alg": "HPKE-2",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "compact": "eyJhbGciOiJIUEtFLTIiLCJraWQiOiJrIn0.BACU6_MFb4M8kpn4XScBFQm6OHvn_0IU9ed16Z-Xgn54AYhmTB_KrLibO_sUq76SIwfZeOD7RigfO7Mc3uo42H_ZfgBxz0KpTeR0H9deGGti7T6Kce7m3hHurArkG8hIiwlNzQfG3jaDY1gq_Vh2QHnDNYwPY0tWjx4VqEXu0122BwZXJw..yEY4xOi8pe20J3yZCTes0Wt5O-fdn588Fzz0nsSvJ3f10oOQyyJvPR7iRfW-8NdNZMXc3A."
+    },
+    {
+      "name": "HPKE-2-KE A128GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-521",
+          "x": "AKfOwme3jodaWTHRHk1C6QA1x17idlDP-RecflCJ6cwfwmOnJsfSyQQ8NgR7GkVhThXYFmBRj4pi10vnKHEzwApy",
+          "y": "AEa1yB2grrgClVsZohn0N8l9dsDw5qSavZf5FJ4DJS6shkmBmbRW6dnb6nfBYp7xvEb7c6r8R3V6dGqq0VEsgR1b",
+          "d": "AaoB-tw-8rEOZF02Mf_EkIMZ2Xsg1svWGpcYAnSVRcdRgN0Ar2-7Bkl808W2vt-o8iacv3mTzoVvNNT6iZ2iG3tY",
+          "alg": "HPKE-2-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMTI4R0NNIn0",
+        "iv": "jOvuRy-PLc-bs_mt",
+        "ciphertext": "HaJ1vL1xa3Ra2Waq9yNKXvnTb8qITvvz4q3zSuLPf6F2Q1c7",
+        "tag": "KCTkVcnTPIy0fXglxN37JA",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-2-KE",
+              "ek": "BACHZk5E2K0_-6Xt_BG6L8yYL4yen7idACh3gbViwDEF-F43b8hFlInLmyP-da4UeV9Zt4fkuWV86fYEJXjwpkeR8AFR4UJ3TtnU4ogKxFycgvmZqQai1XghkUpbzXHoI2pYHpkKiPyRwxF25xCJxME6Kp-wt4ElPya9UZI7eFPEae6suQ",
+              "kid": "k"
+            },
+            "encrypted_key": "fBWdF9zR-12OTIUmvW__xHI-lfm7QeHhltxRm6M2IaI"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-2-KE A256GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-521",
+          "x": "AVmrd7lD11bJJOrtlx0GIqRC7bHDNjXL_04V4992mmGt_yLuIRqj2JAThTWMA99nHgaHsKjj-WqZOYHcA0vngHJt",
+          "y": "AOTxZdLZyTI366Od1ftkPSJlzHLI-fHYOSu9OF8auFOjJgT5PuRZW2K9u_sOHNkxhFp4r9Dp4aSKvRLKp2SmnhNq",
+          "d": "AWnqYNw0xJ8gBDFIAYrCH25QJYK1gMvFLIi8axrwofrcluSjwDuwRi3UNFVrIJbBbH5G4HKGG3mpX_6AQEInnGGd",
+          "alg": "HPKE-2-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMjU2R0NNIn0",
+        "iv": "XzSMACsQg8BAp9Mq",
+        "ciphertext": "18gkXUwuPgHMI4brD1DZ1lybGOFfo3kQLLEFMKU7ng-aoGf9",
+        "tag": "uuW8aLGDVFhR6mt87kA1LA",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-2-KE",
+              "ek": "BAEi6CVoJFpTPPqyIuZeRn_UmJOTrutAfZTCh8U47Urb2t_7R2bIwUOMYdxYPK48KJgvnlnjPjtPd6kB83OTAcbbIAC0f7-kaipLDeK4cH58HtI0Qw5eHTJhueun0KUE02hFzSoHKE2A0hRJLPmeIXl_1tpYPlkAJpEhxZmyYcNlqzCb1g",
+              "kid": "k"
+            },
+            "encrypted_key": "Q0e_ABxdMlPiwl2-U43K3NHZr4IP2LMH1FSLFxKarkC43TATT6haBJ7w3LnHWvjw"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-3",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "OKP",
+          "crv": "X25519",
+          "x": "uc3Hm0bjuobzJn8rkQ0kW-m0jeEqzA7cHz6uktf9vSQ",
+          "d": "YAlAQlwxnj5AvT7A65G-jQk1CH8V8VK1OE0Foqr7mVY",
+          "alg": "HPKE-3",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "compact": "eyJhbGciOiJIUEtFLTMiLCJraWQiOiJrIn0.bTNuBqvxvHierdJlrju-el57BHDtzYkpRVT7R-BjcEs..YstDsz5-tknXBUG0XGUfqOSZTUBVb3WKAO_kroy--97Hrsptoiu9nVHvfhH2YFTiKj2elA."
+    },
+    {
+      "name": "HPKE-3-KE A128GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "OKP",
+          "crv": "X25519",
+          "x": "kdiITQXdeIU9FBhxCSFl21Tgkgf63edV0fT5MFE0yz4",
+          "d": "GFrXyNn8Ci-343dD6nDx5Cb9xVUJcxJ17c1pMqH1tFg",
+          "alg": "HPKE-3-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMTI4R0NNIn0",
+        "iv": "W9JBWcXRqPLrB4DC",
+        "ciphertext": "OrPKx5MyYRFBag2rleR-ZTCyaUUT0TrndHzULRLH8MaWq7wo",
+        "tag": "RWNgyQJuaK6wVJt2qbJnAA",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-3-KE",
+              "ek": "2lvpyiQV-lUXuwx85Ifvk-FnodNnqr-7MbaAumcdHgg",
+              "kid": "k"
+            },
+            "encrypted_key": "usFyf06jo-hTZSilFJda7hUswsFgokXc8FeM-GgyHQg"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-3-KE A256GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "OKP",
+          "crv": "X25519",
+          "x": "qNuAFkBFN8CkHr6zdKoSuDRLT7EIgxokTXPeRHcB6gA",
+          "d": "uFfTVpT5OHulk4iI69MwtMtNcWfuajLWeG1m37JaHFc",
+          "alg": "HPKE-3-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMjU2R0NNIn0",
+        "iv": "rRqACrzQkaRHP4pt",
+        "ciphertext": "T8obSda2VfzXUHD4Nz9kzmlVxfHgUyG9CsdwTYh4UiLPnztW",
+        "tag": "cBZyoVZVP-1UaE3nsk-Glg",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-3-KE",
+              "ek": "HQii0Hl5z4cXOSqasUwI5ouPooxeAr1MYmYfdhbyTSk",
+              "kid": "k"
+            },
+            "encrypted_key": "pLX53p7Y5L36fItJH5tQrPa_KY1CRlrVW-xHzMuFSixvJRUW4onA4dLQn5fItkZG"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-4",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "OKP",
+          "crv": "X25519",
+          "x": "stZ591AZlAKTDdDGJ8sYHV-zJJCL25Pk7siaHY7IL3w",
+          "d": "6FDAYML42uy7lSE-pqr5YdFvG3rRSfmTAKKUdAA7SW4",
+          "alg": "HPKE-4",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "compact": "eyJhbGciOiJIUEtFLTQiLCJraWQiOiJrIn0.5wmyzjbwWxD5GXjyGfQ7yQs6B2uRabZ8i6W0-QWZZQE..Sr75HE3EYXygQTwV6VuvA3cKC6aL1fo9g_eihOPag1-pOV1-kCbndF0RNjgGA_pfWHTDpA."
+    },
+    {
+      "name": "HPKE-7",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "yWW2eZoG0iPqpO5XYQPARF5NonTJjaxKRLtkqqs7HuM",
+          "y": "l-niuTllLtljV4DavohDGFB2vTinYPw-uFQ3O2-Nd2s",
+          "d": "ua1a-ubbGiw_-hhlNLbrC8uxV-15R5BSIC7ThHqW8vs",
+          "alg": "HPKE-7",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "compact": "eyJhbGciOiJIUEtFLTciLCJraWQiOiJrIn0.BJxQzOYfk2rb5W7usdL0_LjDQZOgQxVqQtfWwngVwUXVf51Z1WsQBv13XI-cMxB6LmAkQB-k3PlJEn5vmmYjYk8..IIOB6QhDmZ9ohlrWkhweN5D-okJuTs9aejvDCBDIe8wt77PA1aELO3hY9zKGh_TAmR-uTQ."
+    },
+    {
+      "name": "HPKE-7-KE A128GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "frovjQp16Q5mi_Qp0dj37iuZUpuHYxCazUx-EYbaRTk",
+          "y": "Y632vDVYWNMAQXrUzAXyokCjiDFFMZLE8vF0912xcEU",
+          "d": "-SH9hNdNwDZ9aBSSdiTzZLtr9_lx2z21BSxtwheAYOM",
+          "alg": "HPKE-7-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMTI4R0NNIn0",
+        "iv": "KnIDKrQkLaIu-vin",
+        "ciphertext": "aFLn1RTiq6DD6vMRxfR1BxNKXagpe-FvSUk76_eTD3eT16Cp",
+        "tag": "HhRsMjsCqyebVQ8q8aO8Pw",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-7-KE",
+              "ek": "BHIKmMLmWgzniqVaQXz1cExLLJxuwbDfaxJNXoU9Pi2ZeilPA4x-dP7Jg9DogUfmeQBa0-WmBMdloaEje9PNPrM",
+              "kid": "k"
+            },
+            "encrypted_key": "rhMeN0N_lBfVW7cVRC6d_M4Jw1Q0_wSJLaNGpWjdS9Q"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    },
+    {
+      "name": "HPKE-7-KE A256GCM",
+      "kind": "jwe",
+      "keys": [
+        {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "IjTHsry9wB2FEw4FgGeKHlZwr3Itwym4f9AOjkS0ZhY",
+          "y": "0nba-GF60Uw0Td2rNrEMMxDlwhETWkmRRlF71hdT9sA",
+          "d": "KL04N7X7cJ4Ypj81xKRhZSsLTkkA5tyUtWl6smTO7bE",
+          "alg": "HPKE-7-KE",
+          "kid": "k"
+        }
+      ],
+      "payload": "SW50ZXJvcGVyYWJpbGl0eSBpcyBub3Qgb3B0aW9uYWwg4pyT",
+      "aad": "YWRkaXRpb25hbCBkYXRh",
+      "general": {
+        "protected": "eyJlbmMiOiJBMjU2R0NNIn0",
+        "iv": "kMqLCiW6eJGmXvNW",
+        "ciphertext": "NcnC-GVk-QEmyDUUcuqMuuQOiGxUturA94rNbmOP1XVR3-UR",
+        "tag": "8byFYsHKHipZeXfhmkYKHQ",
+        "recipients": [
+          {
+            "header": {
+              "alg": "HPKE-7-KE",
+              "ek": "BKwDX2_oa3wepaJoYbOBCIes4JSQyLysJRQ6PzWg-LfNYLhm6EViAJNGypWz1zG03NPOdQuDsc82e0zKrVr0fw8",
+              "kid": "k"
+            },
+            "encrypted_key": "KXns47eIa0VDMcRJ23r0wZES2UTCcSTA5p70LljQOl6sl8bKlUMp7ENnlUuTs6ha"
+          }
+        ],
+        "aad": "YWRkaXRpb25hbCBkYXRh"
+      }
+    }
+  ]
+}
