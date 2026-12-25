@@ -1010,6 +1010,57 @@ func TestSignerB64NonDetached(t *testing.T) {
 	}
 }
 
+// RFC 7797 Section 5.2 permits the ASCII space, and no other whitespace, in an unencoded payload.
+func TestSignerB64NonDetachedSpacesInCompact(t *testing.T) {
+	key := []byte("0123456789ABCDEF0123456789ABCDEF")
+	algs := []SignatureAlgorithm{HS256}
+
+	signer, err := NewSigner(SigningKey{Algorithm: HS256, Key: key}, new(SignerOptions).WithBase64(false))
+	require.NoError(t, err)
+
+	for _, input := range []string{"a b", " ", " a  b "} {
+		t.Run(fmt.Sprintf("%q", input), func(t *testing.T) {
+			obj, err := signer.Sign([]byte(input))
+			require.NoError(t, err)
+
+			compact, err := obj.CompactSerialize()
+			require.NoError(t, err)
+			assert.Equal(t, input, strings.Split(compact, ".")[1])
+
+			for name, parse := range map[string]func(string, []SignatureAlgorithm) (*JSONWebSignature, error){
+				"ParseSigned": ParseSigned, "ParseSignedCompact": ParseSignedCompact,
+			} {
+				parsed, err := parse(compact, algs)
+				require.NoError(t, err, name)
+
+				output, err := parsed.Verify(key)
+				require.NoError(t, err, name)
+				assert.Equal(t, input, string(output), name)
+			}
+
+			segments := strings.Split(compact, ".")
+
+			for _, token := range []string{
+				" " + compact, compact + " ", segments[0] + " ." + segments[1] + "." + segments[2],
+				segments[0] + "." + segments[1] + ". " + segments[2], segments[0] + ".a\tb." + segments[2],
+				segments[0] + ".a\nb." + segments[2], segments[0] + ".a\u00a0b." + segments[2],
+			} {
+				_, err = ParseSignedCompact(token, algs)
+				assert.ErrorIs(t, err, errCompactWhitespace, "%q", token)
+			}
+
+			RejectCompactPayloadSpaces = true
+			defer func() { RejectCompactPayloadSpaces = false }()
+
+			_, err = ParseSignedCompact(compact, algs)
+			assert.ErrorIs(t, err, errCompactWhitespace)
+
+			_, err = obj.CompactSerialize()
+			assert.ErrorIs(t, err, ErrNotSupported)
+		})
+	}
+}
+
 func TestSignerB64NonDetachedRejectsWhitespaceInCompact(t *testing.T) {
 	key := []byte("0123456789ABCDEF0123456789ABCDEF")
 
@@ -1019,7 +1070,7 @@ func TestSignerB64NonDetachedRejectsWhitespaceInCompact(t *testing.T) {
 	signer, err := NewSigner(SigningKey{Algorithm: HS256, Key: key}, opts)
 	require.NoError(t, err, "NewSigner")
 
-	for _, input := range []string{"a b", "a\tb", "a\nb", "a b"} {
+	for _, input := range []string{"a\tb", "a\nb", "a\u00a0b"} {
 		t.Run(fmt.Sprintf("%q", input), func(t *testing.T) {
 			obj, err := signer.Sign([]byte(input))
 			require.NoError(t, err, "Sign")

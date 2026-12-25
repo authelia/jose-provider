@@ -21,6 +21,15 @@ import (
 // If modifying MaxSignatures, do it before any parsing occurs.
 var MaxSignatures = 32
 
+// RejectCompactPayloadSpaces has spaces refused in the unencoded payload of a compact serialization, both when parsing
+// and when serializing. RFC 7797 Section 5.2 permits them where the application can transmit the token without
+// modification, so they are accepted unless this is set. Set it where tokens pass through something which treats a
+// space as a separator, such as an HTTP header. Other whitespace is always refused, and so is a space anywhere else in
+// the token.
+//
+// If modifying RejectCompactPayloadSpaces, do it before any parsing or serializing occurs.
+var RejectCompactPayloadSpaces = false
+
 // rawPayload is the payload member of a JWS.
 //
 // RFC 7797 lets a JWS carry its payload either base64url encoded or literally, selected by the "b64" header
@@ -645,6 +654,16 @@ var (
 	errPayloadNotDetached = errors.New("go-jose/go-jose: payload is not detached")
 )
 
+// hasCompactPayloadWhitespace reports whether the payload segment of a compact serialization has whitespace it must not
+// have. RFC 7797 Section 5.2 permits only the ASCII space, and only when the payload is unencoded.
+func hasCompactPayloadWhitespace(payload string, b64 bool) bool {
+	if !b64 && !RejectCompactPayloadSpaces {
+		payload = strings.ReplaceAll(payload, " ", "")
+	}
+
+	return containsWhitespace(payload)
+}
+
 // parseSignedCompact parses a message in compact format.
 func parseSignedCompact(
 	input string,
@@ -696,7 +715,7 @@ func parseSignedCompact(
 			return nil, err
 		}
 
-		if containsWhitespace(claims) {
+		if hasCompactPayloadWhitespace(claims, b64) {
 			return nil, errCompactWhitespace
 		}
 
@@ -762,7 +781,7 @@ func (obj JSONWebSignature) compactSerialize(detached bool) (string, error) {
 
 	// RFC 7797 Section 5.2: a '.' in an unencoded non-detached payload would be read as a segment separator. The
 	// whitespace which parsing refuses would produce a token this package could not read back.
-	if bytes.ContainsRune(payload, '.') || containsWhitespace(string(payload)) {
+	if bytes.ContainsRune(payload, '.') || hasCompactPayloadWhitespace(string(payload), false) {
 		return "", ErrNotSupported
 	}
 
