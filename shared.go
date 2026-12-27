@@ -49,7 +49,8 @@ var (
 	//
 	// It also occurs when parsing a JWK which may be valid but which this
 	// package does not support: one with an unrecognized "kty", "crv" or AKP
-	// "alg" value, or an RSA modulus larger than MaxRSAModulusBits. A malformed
+	// "alg" value, or an RSA modulus outside of MinRSAModulusBits and
+	// MaxRSAModulusBits. Using such an RSA key is also reported this way. A malformed
 	// key of a supported type does not match it, so it can be used to decide
 	// which keys to skip, as RFC 7517 Section 5 recommends for a JWK Set. The
 	// error may be wrapped, so it should be matched with errors.Is.
@@ -58,6 +59,9 @@ var (
 	// ErrInvalidKeySize indicates that the given key is not the correct size
 	// for the selected algorithm. This can occur, for example, when trying to
 	// encrypt with AES-256 but passing only a 128-bit key as input.
+	//
+	// It also occurs for an RSA key with a modulus outside of MinRSAModulusBits
+	// and MaxRSAModulusBits, for which the error is always wrapped.
 	ErrInvalidKeySize = errors.New("go-jose/go-jose: invalid key size for algorithm")
 
 	// ErrNotSupported serialization of object is not supported. This occurs when
@@ -303,17 +307,23 @@ type Header struct {
 // Certificates verifies & returns the certificate chain present
 // in the x5c header field of a message, if one was present. Returns
 // an error if there was no x5c header present, any certificate in the
-// chain has an RSA key larger than [MaxRSAModulusBits], or the chain could
+// chain has an RSA key outside of [MinRSAModulusBits] and
+// [MaxRSAModulusBits] or with an invalid exponent, or the chain could
 // not be validated with the given verify options.
+//
+// The same limits apply to the verified chains, which can have certificates
+// from opts that the message did not: a chain with more certificates than
+// [MaxCertificateChainDepth], or with an RSA key which those limits
+// refuse, is not returned, and it is an error if no other chain
+// was found.
 func (h Header) Certificates(opts x509.VerifyOptions) ([][]*x509.Certificate, error) {
 	if len(h.certificates) == 0 {
 		return nil, ErrMissingX5cHeader
 	}
 
-	for _, cert := range h.certificates {
-		if pub, ok := cert.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() > MaxRSAModulusBits {
-			return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key in x5c certificate, modulus too large")
-		}
+	// This has to come before Verify, which does the work an oversized key would make expensive.
+	if err := checkCertificateLimits(h.certificates); err != nil {
+		return nil, err
 	}
 
 	leaf := h.certificates[0]
@@ -324,7 +334,31 @@ func (h Header) Certificates(opts x509.VerifyOptions) ([][]*x509.Certificate, er
 		}
 	}
 
-	return leaf.Verify(opts)
+	chains, err := leaf.Verify(opts)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		permitted [][]*x509.Certificate
+		limitErr  error
+	)
+
+	for _, chain := range chains {
+		if err = checkCertificateLimits(chain); err != nil {
+			limitErr = err
+
+			continue
+		}
+
+		permitted = append(permitted, chain)
+	}
+
+	if len(permitted) == 0 {
+		return nil, limitErr
+	}
+
+	return permitted, nil
 }
 
 func (parsed rawHeader) set(k HeaderKey, v any) error {
@@ -648,15 +682,57 @@ func (parsed rawHeader) sanitized() (h Header, err error) {
 	return
 }
 
-// maxCertificateChain bounds an "x5c" chain. Neither RFC 7515 Section 4.1.6 nor RFC 5280 gives a limit, so this
-// is a defensive one rather than a conformance rule: the chain is decoded and X.509-parsed while the message is
-// being unmarshalled, before any signature has been checked, and that work should not scale with what an
-// unauthenticated sender chose to write. Ten is well above any chain a real PKI issues.
-const maxCertificateChain = 10
+// MaxCertificateChainDepth is the largest number of certificates permitted in a certificate chain, whatever the type of
+// their keys. The leaf and the root both count towards it. It applies to an "x5c" header parameter or JWK member as it is
+// parsed, to the certificates of a JWK as it is marshaled, and to the chains built by [Header.Certificates], which can be
+// longer than the "x5c" value they were built from. Applications can raise or lower it.
+//
+// Neither RFC 7515 Section 4.1.6 nor RFC 5280 gives a limit, so this is a defensive one rather than a conformance rule:
+// the chain is decoded and X.509-parsed while the message is being unmarshalled, before any signature has been checked,
+// and that work should not scale with what an unauthenticated sender chose to write. Ten is well above any chain a real
+// PKI issues.
+//
+// If modifying MaxCertificateChainDepth, do it before any other use of this package, as access to it is not synchronized.
+var MaxCertificateChainDepth = 10
+
+func checkCertificateChainDepth(depth int) error {
+	if depth > MaxCertificateChainDepth {
+		return fmt.Errorf("go-jose/go-jose: too many certificates in chain, got %d and the limit is %d", depth, MaxCertificateChainDepth)
+	}
+
+	return nil
+}
+
+// checkCertificateLimits returns an error if a chain is longer than MaxCertificateChainDepth, or if any certificate in it
+// has an RSA key outside of MinRSAModulusBits and MaxRSAModulusBits or with an exponent which a JWK could not have.
+//
+// crypto/x509 parses a certificate whatever the exponent is, and crypto/rsa only refuses one when the key is used, which
+// the key of a leaf is not when its chain is verified.
+func checkCertificateLimits(chain []*x509.Certificate) error {
+	if err := checkCertificateChainDepth(len(chain)); err != nil {
+		return err
+	}
+
+	for _, cert := range chain {
+		if pub, ok := cert.PublicKey.(*rsa.PublicKey); ok {
+			if err := checkRSAModulusSize(pub.N); err != nil {
+				return fmt.Errorf("go-jose/go-jose: invalid RSA key in x5c certificate: %w", err)
+			}
+
+			if !validRSAExponent(pub.E) {
+				return fmt.Errorf("go-jose/go-jose: invalid RSA key in x5c certificate: %w", errInvalidRSAExponent)
+			}
+		}
+	}
+
+	return nil
+}
 
 func parseCertificateChain(chain []string) ([]*x509.Certificate, error) {
-	if len(chain) > maxCertificateChain {
-		return nil, fmt.Errorf("go-jose/go-jose: too many certificates in chain, got %d and the limit is %d", len(chain), maxCertificateChain)
+	if len(chain) > 0 {
+		if err := checkCertificateChainDepth(len(chain)); err != nil {
+			return nil, err
+		}
 	}
 
 	out := make([]*x509.Certificate, len(chain))

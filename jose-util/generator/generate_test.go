@@ -57,3 +57,13 @@ func TestLoadX25519Keys(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, private, loaded)
 }
+
+func TestNewKeyRSABounds(t *testing.T) {
+	for _, bits := range []int{2047, jose.MaxRSAModulusBits + 1} {
+		_, _, err := NewSigningKey(jose.RS256, bits)
+		assert.ErrorContains(t, err, "invalid key size")
+
+		_, _, err = NewEncryptionKey(jose.RSA_OAEP, bits)
+		assert.ErrorContains(t, err, "invalid key size")
+	}
+}

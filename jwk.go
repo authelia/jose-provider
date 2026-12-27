@@ -166,6 +166,10 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 	}
 
 	if len(k.Certificates) > 0 {
+		if err = checkCertificateLimits(k.Certificates); err != nil {
+			return nil, err
+		}
+
 		if err = checkCertificateKey(k.Key, k.Certificates[0]); err != nil {
 			return nil, err
 		}
@@ -216,9 +220,9 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON reads a key from its JSON representation.
 //
 // An error matching [ErrUnsupportedKeyType] with [errors.Is] means the key may well be valid, but is not one this package
-// supports: its "kty", "crv" or AKP "alg" value is not recognized, or its RSA modulus is larger than [MaxRSAModulusBits].
-// An unrecognized EC "crv" value also matches [ErrUnsupportedEllipticCurve]. A malformed key of a supported type, or one
-// without a "kty", matches neither.
+// supports: its "kty", "crv" or AKP "alg" value is not recognized, or it or its "x5c" chain has an RSA modulus outside of
+// [MinRSAModulusBits] and [MaxRSAModulusBits], which also matches [ErrInvalidKeySize]. An unrecognized EC "crv" value also
+// matches [ErrUnsupportedEllipticCurve]. A malformed key of a supported type, or one without a "kty", matches none of them.
 //
 // Directly unmarshaling a JWK is not safe for untrusted input: a private key is validated when it is parsed, which
 // is expensive.
@@ -258,6 +262,10 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 	certs, err := parseCertificateChain(raw.X5c)
 	if err != nil {
 		return fmt.Errorf("go-jose/go-jose: failed to unmarshal x5c field: %s", err)
+	}
+
+	if err = checkCertificateLimits(certs); err != nil {
+		return fmt.Errorf("go-jose/go-jose: invalid x5c field: %w", err)
 	}
 
 	var key any
@@ -726,6 +734,10 @@ func rsaThumbprintInput(n *big.Int, e int) (string, error) {
 		return "", errInvalidRSAExponent
 	}
 
+	if err := checkRSAModulusSize(n); err != nil {
+		return "", err
+	}
+
 	return fmt.Sprintf(rsaThumbprintTemplate,
 		newBufferFromInt(uint64(e)).base64(),
 		newBuffer(n.Bytes()).base64()), nil
@@ -935,11 +947,11 @@ func (k *JSONWebKey) Valid() bool {
 	case *ecdh.PrivateKey:
 		return validateX25519PrivateKey(key) == nil
 	case *rsa.PublicKey:
-		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) {
+		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) || checkRSAModulusSize(key.N) != nil {
 			return false
 		}
 	case *rsa.PrivateKey:
-		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) || key.D == nil || len(key.Primes) < 2 || slices.Contains(key.Primes, nil) {
+		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) || checkRSAModulusSize(key.N) != nil || key.D == nil || len(key.Primes) < 2 || slices.Contains(key.Primes, nil) {
 			return false
 		}
 		if checkRSAPrivateParameters(key) != nil {
@@ -969,14 +981,39 @@ func hasLeadingZero(b *byteBuffer) bool {
 	return len(data) > 0 && data[0] == 0
 }
 
-// MaxRSAModulusBits is the largest RSA modulus size, in bits, that will be accepted when parsing a JWK, and so the
-// largest that will be marshaled into one, or when verifying an x5c certificate chain with [Header.Certificates].
-// Applications that need larger keys can raise this limit.
+// MinRSAModulusBits and MaxRSAModulusBits are the smallest and largest RSA modulus sizes, in bits, that will be accepted.
+// They apply to public and private keys alike: when parsing, marshaling, validating or computing the thumbprint of a JWK,
+// including the certificates in its "x5c" member, when signing, verifying, encrypting or decrypting with a key however it
+// was obtained, and when verifying an x5c certificate chain with [Header.Certificates]. They do not apply to a key which
+// only an [OpaqueVerifier], [OpaqueKeyEncrypter] or [OpaqueKeyDecrypter] can see.
 //
-// If modifying MaxRSAModulusBits, do it before any parsing occurs.
-var MaxRSAModulusBits = 4096
+// The default minimum is the size RFC 7518 Sections 3.3, 3.5, 4.2 and 4.3 require, so lowering it permits keys which do
+// not conform; crypto/rsa separately refuses to use a key smaller than 1024 bits. The RFC has no maximum, and the default
+// is the limit crypto/tls has.
+//
+// An error for a key outside of these bounds matches both [ErrInvalidKeySize] and [ErrUnsupportedKeyType] with [errors.Is].
+//
+// If modifying either, do it before any other use of this package, as access to them is not synchronized.
+var (
+	MinRSAModulusBits = 2048
+	MaxRSAModulusBits = 8192
+)
 
-var errRSAModulusTooLarge = fmt.Errorf("%w: RSA modulus too large", ErrUnsupportedKeyType)
+var (
+	errRSAModulusTooSmall = fmt.Errorf("%w: %w: RSA modulus too small", ErrUnsupportedKeyType, ErrInvalidKeySize)
+	errRSAModulusTooLarge = fmt.Errorf("%w: %w: RSA modulus too large", ErrUnsupportedKeyType, ErrInvalidKeySize)
+)
+
+func checkRSAModulusSize(n *big.Int) error {
+	switch bits := n.BitLen(); {
+	case bits < MinRSAModulusBits:
+		return errRSAModulusTooSmall
+	case bits > MaxRSAModulusBits:
+		return errRSAModulusTooLarge
+	default:
+		return nil
+	}
+}
 
 func (key rawJSONWebKey) rsaPublicKey() (*rsa.PublicKey, error) {
 	if key.N == nil || key.E == nil {
@@ -998,8 +1035,8 @@ func (key rawJSONWebKey) rsaPublicKey() (*rsa.PublicKey, error) {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, n and e must be positive")
 	}
 
-	if n.BitLen() > MaxRSAModulusBits {
-		return nil, errRSAModulusTooLarge
+	if err = checkRSAModulusSize(n); err != nil {
+		return nil, err
 	}
 
 	if !validRSAExponent(e) {
@@ -1039,8 +1076,8 @@ func fromRsaPublicKey(pub *rsa.PublicKey) (*rawJSONWebKey, error) {
 		return nil, errInvalidRSAExponent
 	}
 
-	if pub.N.BitLen() > MaxRSAModulusBits {
-		return nil, errRSAModulusTooLarge
+	if err := checkRSAModulusSize(pub.N); err != nil {
+		return nil, err
 	}
 
 	return &rawJSONWebKey{
@@ -1306,6 +1343,13 @@ func checkRSAPrivateParameters(key *rsa.PrivateKey) error {
 
 	if dp != nil && (dp.Sign() <= 0 || dq.Sign() <= 0 || qi.Sign() <= 0) {
 		return errors.New("go-jose/go-jose: invalid RSA private key (dp, dq and qi must be positive)")
+	}
+
+	// Validate tests the primes for primality, the cost of which grows with their size.
+	if key.N != nil {
+		if err := checkRSAModulusSize(key.N); err != nil {
+			return err
+		}
 	}
 
 	if err := key.Validate(); err != nil {

@@ -19,7 +19,8 @@ import (
 // transparently to the user of this interface.
 type OpaqueSigner interface {
 	// Public returns the public key of the current signing key. A key which
-	// verification would refuse, such as an RSA key smaller than 2048 bits or
+	// verification would refuse, such as an RSA key smaller than
+	// MinRSAModulusBits or larger than MaxRSAModulusBits, or
 	// an ECDSA key on a curve other than the one the algorithm requires, is
 	// refused when the signer is created and each time it signs.
 	Public() *JSONWebKey

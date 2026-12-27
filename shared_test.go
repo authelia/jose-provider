@@ -103,7 +103,7 @@ func TestMergeHeaders(t *testing.T) {
 
 func TestCertificatesOversizedRSA(t *testing.T) {
 	defer func(old int) { MaxRSAModulusBits = old }(MaxRSAModulusBits)
-	MaxRSAModulusBits = 4096
+	MaxRSAModulusBits = 8192
 
 	createCert := func(subject string, isCA bool, pub *rsa.PublicKey, parent *x509.Certificate, skid []byte) *x509.Certificate {
 		template := &x509.Certificate{
@@ -188,7 +188,7 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			MaxRSAModulusBits = 4096
+			MaxRSAModulusBits = 8192
 
 			var x5c []string
 			for _, cert := range tc.chain {

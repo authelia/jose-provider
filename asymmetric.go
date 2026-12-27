@@ -67,12 +67,8 @@ type edDecrypterSigner struct {
 	privateKey ed25519.PrivateKey
 }
 
-// minRSAKeyBits is the smallest RSA modulus RFC 7518 permits for the algorithms
-// this package implements.
-const minRSAKeyBits = 2048
-
-// checkRSAPublicKey rejects a key which is unusable, or whose modulus is below
-// the size RFC 7518 requires.
+// checkRSAPublicKey rejects a key which is unusable, or whose modulus is not
+// of a permitted size.
 func checkRSAPublicKey(publicKey *rsa.PublicKey) error {
 	if publicKey == nil || publicKey.N == nil {
 		return ErrUnsupportedKeyType
@@ -82,15 +78,11 @@ func checkRSAPublicKey(publicKey *rsa.PublicKey) error {
 		return errInvalidRSAExponent
 	}
 
-	if publicKey.N.BitLen() < minRSAKeyBits {
-		return ErrInvalidKeySize
-	}
-
-	return nil
+	return checkRSAModulusSize(publicKey.N)
 }
 
-// checkRSAPrivateKey rejects a key which is unusable, or whose modulus is below
-// the size RFC 7518 requires.
+// checkRSAPrivateKey rejects a key which is unusable, or whose modulus is not
+// of a permitted size.
 func checkRSAPrivateKey(privateKey *rsa.PrivateKey) error {
 	if privateKey == nil {
 		return ErrUnsupportedKeyType
@@ -110,6 +102,10 @@ func newRSARecipient(keyAlg KeyAlgorithm, publicKey *rsa.PublicKey) (recipientKe
 
 	if publicKey == nil {
 		return recipientKeyInfo{}, errors.New("invalid public key")
+	}
+
+	if err := checkRSAPublicKey(publicKey); err != nil {
+		return recipientKeyInfo{}, err
 	}
 
 	return recipientKeyInfo{

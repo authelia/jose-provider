@@ -71,8 +71,8 @@ toolchain is rarely a breaking change.
 | Algorithm                             | Supported | Specification          | Notes                                                 |
 |:--------------------------------------|:---------:|:-----------------------|:------------------------------------------------------|
 | `HS256`, `HS384`, `HS512`             |    ✅     | [RFC 7518]             | Key at least as long as the hash output               |
-| `RS256`, `RS384`, `RS512`             |    ✅     | [RFC 7518]             | RSA modulus of at least 2048 bits                     |
-| `PS256`, `PS384`, `PS512`             |    ✅     | [RFC 7518]             | RSA modulus of at least 2048 bits                     |
+| `RS256`, `RS384`, `RS512`             |    ✅     | [RFC 7518]             | RSA modulus of 2048 to 8192 bits                      |
+| `PS256`, `PS384`, `PS512`             |    ✅     | [RFC 7518]             | RSA modulus of 2048 to 8192 bits                      |
 | `ES256`, `ES384`, `ES512`             |    ✅     | [RFC 7518]             | P-256, P-384 and P-521 respectively                   |
 | `EdDSA`                               |    ✅     | [RFC 8037], [RFC 9864] | Ed25519 only; deprecated, supported for compatibility |
 | `Ed25519`                             |    ✅     | [RFC 9864]             | Fully specified; preferred for new integrations       |
@@ -85,9 +85,9 @@ toolchain is rarely a breaking change.
 
 | Algorithm                                                        | Supported | Specification | Notes                                         |
 |:-----------------------------------------------------------------|:---------:|:--------------|:----------------------------------------------|
-| `RSA1_5`                                                         |    ✅     | [RFC 7518]    | RSA modulus of at least 2048 bits             |
-| `RSA-OAEP`, `RSA-OAEP-256`                                       |    ✅     | [RFC 7518]    | RSA modulus of at least 2048 bits             |
-| `RSA-OAEP-384`, `RSA-OAEP-512`                                   |    ✅     | [WebCrypto]   | RSA modulus of at least 2048 bits             |
+| `RSA1_5`                                                         |    ✅     | [RFC 7518]    | RSA modulus of 2048 to 8192 bits              |
+| `RSA-OAEP`, `RSA-OAEP-256`                                       |    ✅     | [RFC 7518]    | RSA modulus of 2048 to 8192 bits              |
+| `RSA-OAEP-384`, `RSA-OAEP-512`                                   |    ✅     | [WebCrypto]   | RSA modulus of 2048 to 8192 bits              |
 | `A128KW`, `A192KW`, `A256KW`                                     |    ✅     | [RFC 7518]    |                                               |
 | `A128GCMKW`, `A192GCMKW`, `A256GCMKW`                            |    ✅     | [RFC 7518]    |                                               |
 | `dir`                                                            |    ✅     | [RFC 7518]    | Single recipient only                         |
@@ -129,6 +129,20 @@ toolchain is rarely a breaking change.
 | Certificate chains (`x5c`, `x5t`, `x5t#S256`, `x5u`) |    ✅     | [RFC 7517]    | `x5u` is not dereferenced      |
 | Thumbprints                                          |    ✅     | [RFC 7638]    | Not computed for `oct` keys    |
 | Opaque and hardware backed keys                      |    ✅     |               | See the `cryptosigner` package |
+
+### Limits
+
+These package variables can be changed, which must be done before any other use of the package.
+
+| Variable                   | Default | Applies to                                                                |
+|:---------------------------|:-------:|:--------------------------------------------------------------------------|
+| `MinRSAModulusBits`        |   2048  | Bits in the modulus of any RSA public or private key, or certificate      |
+| `MaxRSAModulusBits`        |   8192  | Bits in the modulus of any RSA public or private key, or certificate      |
+| `MaxCertificateChainDepth` |    10   | Certificates in an `x5c` value or verified chain, including leaf and root |
+
+The size of a message, token, key or key set is not limited. All of the input is decoded before any signature is
+verified or anything is decrypted, so applications should limit the size of untrusted input before parsing it, for
+example with `http.MaxBytesReader`.
 
 ### Tokens (JWT)
 

@@ -473,10 +473,11 @@ func TestMarshalNonPointer(t *testing.T) {
 		Key JSONWebKey
 	}
 
+	n := base64.RawURLEncoding.EncodeToString(rsaTestKey.N.Bytes())
 	keyJSON := []byte(`{
 		"e": "AQAB",
 		"kty": "RSA",
-		"n": "vd7rZIoTLEe-z1_8G1FcXSw9CQFEJgV4g9V277sER7yx5Qjz_Pkf2YVth6wwwFJEmzc0hoKY-MMYFNwBE4hQHw"
+		"n": "` + n + `"
 	}`)
 	var parsedKey JSONWebKey
 	err := json.Unmarshal(keyJSON, &parsedKey)
@@ -490,7 +491,7 @@ func TestMarshalNonPointer(t *testing.T) {
 	if !assert.NoError(t, err, "Error marshalling JSON") {
 		return
 	}
-	expected := "{\"Key\":{\"kty\":\"RSA\",\"n\":\"vd7rZIoTLEe-z1_8G1FcXSw9CQFEJgV4g9V277sER7yx5Qjz_Pkf2YVth6wwwFJEmzc0hoKY-MMYFNwBE4hQHw\",\"e\":\"AQAB\"}}"
+	expected := "{\"Key\":{\"kty\":\"RSA\",\"n\":\"" + n + "\",\"e\":\"AQAB\"}}"
 	assert.Equal(t, expected, string(out), "Failed to marshal embedded non-pointer JWK properly: %v", string(out))
 }
 
@@ -1740,7 +1741,7 @@ func TestJWKValid(t *testing.T) {
 	eccPub := ecTestKey256.PublicKey
 	eccOffCurve := ecdsa.PublicKey{Curve: elliptic.P256(), X: bigInt, Y: bigInt}
 	rsaPubZero := rsa.PublicKey{N: bigInt, E: 1}
-	rsaPub := rsa.PublicKey{N: big.NewInt(1), E: 65537}
+	rsaPub := rsa.PublicKey{N: rsaTestKey.N, E: 65537}
 	edPubEmpty := ed25519.PublicKey([]byte{})
 	edPrivEmpty := ed25519.PublicKey([]byte{})
 
@@ -1757,6 +1758,7 @@ func TestJWKValid(t *testing.T) {
 		{&ecdsa.PrivateKey{PublicKey: eccOffCurve, D: bigInt}, false},
 		{&rsa.PublicKey{}, false},
 		{&rsaPub, true},
+		{&rsa.PublicKey{N: big.NewInt(1), E: 65537}, false},
 		{&rsa.PublicKey{N: big.NewInt(1), E: 1}, false},
 		{&rsaPubZero, false},
 		{&rsa.PublicKey{N: big.NewInt(-1), E: 1}, false},
@@ -2500,7 +2502,7 @@ func TestDSizeUsesTheGroupOrder(t *testing.T) {
 }
 
 func TestParseCertificateChainIsBounded(t *testing.T) {
-	oversized := make([]string, maxCertificateChain+1)
+	oversized := make([]string, MaxCertificateChainDepth+1)
 	for i := range oversized {
 		oversized[i] = "Zm9v"
 	}
@@ -2765,7 +2767,7 @@ func TestRsaKeyChecks(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			MaxRSAModulusBits = 4096
+			MaxRSAModulusBits = 8192
 			jwk, err := fromRsaPrivateKey(rsaTestKey)
 			require.NoError(t, err)
 			if tc.mutate != nil {

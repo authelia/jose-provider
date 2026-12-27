@@ -34,10 +34,13 @@ func NewSigningKey(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, cry
 		}
 	case jose.RS256, jose.RS384, jose.RS512, jose.PS256, jose.PS384, jose.PS512:
 		if bits == 0 {
-			bits = 2048
+			bits = max(2048, jose.MinRSAModulusBits)
 		}
-		if bits < 2048 {
-			return nil, nil, errors.New("invalid key size for RSA key, 2048 or more is required")
+		if bits < jose.MinRSAModulusBits {
+			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or more is required", jose.MinRSAModulusBits)
+		}
+		if bits > jose.MaxRSAModulusBits {
+			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or less is required", jose.MaxRSAModulusBits)
 		}
 	}
 	switch alg {
@@ -84,10 +87,13 @@ func NewEncryptionKey(alg jose.KeyAlgorithm, bits int) (crypto.PublicKey, crypto
 	switch alg {
 	case jose.RSA1_5, jose.RSA_OAEP, jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512:
 		if bits == 0 {
-			bits = 2048
+			bits = max(2048, jose.MinRSAModulusBits)
 		}
-		if bits < 2048 {
-			return nil, nil, errors.New("invalid key size for RSA key, 2048 or more is required")
+		if bits < jose.MinRSAModulusBits {
+			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or more is required", jose.MinRSAModulusBits)
+		}
+		if bits > jose.MaxRSAModulusBits {
+			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or less is required", jose.MaxRSAModulusBits)
 		}
 		key, err := rsa.GenerateKey(rand.Reader, bits)
 		if err != nil {

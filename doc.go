@@ -30,5 +30,14 @@ algorithms provide post-quantum encryption with ML-KEM, alone or combined with a
 elliptic curve, using the keys of the crypto/hpke package. They are experimental:
 they implement draft-ietf-jose-hpke-pq-pqt-02, which is not yet an RFC, and may
 change incompatibly or be removed in any release.
+
+# Untrusted input
+
+This package does not limit the size of the messages, tokens, keys or key sets it
+parses. All of the input is decoded before any signature is verified or anything
+is decrypted, so the time and memory this takes is chosen by whoever sent it. An
+application which accepts input from an untrusted source should limit its size
+before parsing it, for example with http.MaxBytesReader, to the largest it
+expects to receive.
 */
 package jose
