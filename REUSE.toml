@@ -4,17 +4,64 @@
 
 version = 1
 
-[[annotations]]
-path = "*"
-SPDX-FileCopyrightText = "Authelia"
-SPDX-License-Identifier = "Apache-2.0"
+SPDX-PackageName = "Authelia JOSE Provider"
+SPDX-PackageSupplier = "Authelia <team@authelia.com>"
+SPDX-PackageDownloadLocation = "https://github.com/authelia/jose-provider"
 
 [[annotations]]
-path = [".github/logo.svg", "**/testdata/**"]
-SPDX-FileCopyrightText = "Authelia"
+path = "**"
+precedence = "closest"
+
+[[annotations]]
+path = [
+	".github/assets/**",
+	".github/logo.svg",
+	".renovaterc",
+	"**/go.sum",
+	"**/testdata/**",
+	"test/fixtures/hpke-jose/**",
+	"test/fixtures/josekit/**",
+	"test/fixtures/joserfc/**",
+	"test/fixtures/jwcrypto/**",
+	"test/fixtures/panva-jose/**",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Authelia"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 path = "jose-util/jose-util.t"
+precedence = "aggregate"
 SPDX-FileCopyrightText = ["The Go JOSE Authors", "2026 Authelia"]
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+	"test/fixtures/rfc7515/**",
+	"test/fixtures/rfc7516/**",
+	"test/fixtures/rfc7517/**",
+	"test/fixtures/rfc7519/**",
+	"test/fixtures/rfc7520/**",
+	"test/fixtures/rfc7638/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 IETF Trust and the persons identified as the document authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "test/fixtures/rfc7797/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2016 IETF Trust and the persons identified as the document authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "test/fixtures/rfc8037/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 IETF Trust and the persons identified as the document authors"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = ["test/fixtures/draft-ietf-jose-hpke-*/**", "test/fixtures/rfc9964/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 IETF Trust and the persons identified as the document authors"
+SPDX-License-Identifier = "BSD-3-Clause"

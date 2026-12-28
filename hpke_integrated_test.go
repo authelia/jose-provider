@@ -58,7 +58,7 @@ func newHPKEIntegratedTestToken(t *testing.T, jwk JSONWebKey, aad []byte) *JSONW
 
 // TestHPKEIntegratedVectors uses the vectors of draft-ietf-jose-hpke-encrypt-22 Appendix A, unfolded.
 func TestHPKEIntegratedVectors(t *testing.T) {
-	data, err := os.ReadFile("testdata/hpke-encrypt-22-integrated.json")
+	data, err := os.ReadFile("test/fixtures/draft-ietf-jose-hpke-encrypt-22/integrated.json")
 	require.NoError(t, err)
 
 	var vectors []hpkeVector

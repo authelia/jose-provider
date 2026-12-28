@@ -63,7 +63,10 @@ type hpkeVector struct {
 func TestHPKEVectors(t *testing.T) {
 	var vectors []hpkeVector //nolint:prealloc // The number of vectors is only known once they are read.
 
-	for _, name := range []string{"testdata/hpke-encrypt-22.json", "testdata/hpke-pq-pqt-02.json"} {
+	for _, name := range []string{
+		"test/fixtures/draft-ietf-jose-hpke-encrypt-22/key-encryption.json",
+		"test/fixtures/draft-ietf-jose-hpke-pq-pqt-02/key-encryption.json",
+	} {
 		data, err := os.ReadFile(name)
 		require.NoError(t, err)
 
