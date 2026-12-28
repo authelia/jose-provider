@@ -78,7 +78,7 @@ func (obj JSONWebEncryption) mergedHeaders(recipient *recipientInfo) rawHeader {
 
 // checkNoCritical rejects a "crit" in any of this object's headers. RFC 7515 Section 4.1.11 requires "crit" to be
 // integrity protected, so an unprotected one is invalid wherever it sits, and this package implements no JWE
-// extension, so a protected one names something it cannot honour either. Each recipient carries an unprotected
+// extension, so a protected one names something it cannot honor either. Each recipient carries an unprotected
 // header of its own, and the flattened serialization's "header" member becomes one of those, so checking only the
 // merged global headers left the commonest place for it unexamined.
 func (obj JSONWebEncryption) checkNoCritical() error {
@@ -287,7 +287,7 @@ func ParseEncryptedJSON(
 	}
 
 	// RFC 7516 Section 7.2.2: "header" and "encrypted_key" belong to the flattened serialization, which has no
-	// "recipients". Accepting both would drop one reading of the recipient in favour of the other. Presence is checked
+	// "recipients". Accepting both would drop one reading of the recipient in favor of the other. Presence is checked
 	// on the members themselves, as a null value decodes to the same nil as an absent one.
 	if mixed, err := hasMixedJSONSerialization(input, "recipients", "header", "encrypted_key"); err != nil {
 		return nil, err

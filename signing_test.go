@@ -650,7 +650,7 @@ func TestSignerKid(t *testing.T) {
 
 	basejwk := JSONWebKey{Key: key}
 	jsonbar, err := basejwk.MarshalJSON()
-	assert.NoError(t, err, "problem marshalling base JWK")
+	assert.NoError(t, err, "problem marshaling base JWK")
 
 	var jsonmsi map[string]any
 
@@ -659,7 +659,7 @@ func TestSignerKid(t *testing.T) {
 
 	jsonmsi["kid"] = kid
 	jsonbar2, err := json.Marshal(jsonmsi)
-	assert.NoError(t, err, "problem marshalling kided JWK")
+	assert.NoError(t, err, "problem marshaling kided JWK")
 
 	var jwk JSONWebKey
 

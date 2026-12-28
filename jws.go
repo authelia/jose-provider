@@ -51,7 +51,7 @@ func payloadIsBase64(protected *rawHeader) (bool, error) {
 // checkCriticalHeader verifies that a "crit" header parameter is formed the way RFC 7515 Section 4.1.11 permits:
 // it must not be an empty list, must not repeat a name, and must not name a parameter which does not occur in the
 // header. Enforcement is a recipient MAY, but each of the three is a meaningless instruction rather than a
-// difference of opinion about what is critical, and "crit" now decides whether "b64" is honoured.
+// difference of opinion about what is critical, and "crit" now decides whether "b64" is honored.
 func checkCriticalHeader(protected *rawHeader) error {
 	if protected == nil {
 		return nil
@@ -406,7 +406,7 @@ func parseSignedJSON(input string, payload []byte, signatureAlgorithms []Signatu
 	}
 
 	// RFC 7515 Section 7.2.2: "protected", "header" and "signature" belong to the flattened serialization, which has
-	// no "signatures". Accepting both would drop one reading of the signature in favour of the other. Presence is
+	// no "signatures". Accepting both would drop one reading of the signature in favor of the other. Presence is
 	// checked on the members themselves, as a null value decodes to the same nil as an absent one.
 	if mixed, err := hasMixedJSONSerialization(input, "signatures", "protected", "header", "signature"); err != nil {
 		return nil, err

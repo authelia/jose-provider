@@ -106,7 +106,7 @@ func encrypt(args []string) error {
 	} else {
 		msg, err = obj.CompactSerialize()
 		if err != nil {
-			return fmt.Errorf("unable to serialzie message: %w", err)
+			return fmt.Errorf("unable to serialize message: %w", err)
 		}
 	}
 

@@ -1653,7 +1653,7 @@ func TestDecryptAcceptsContentEncryptionKeyOfCorrectSize(t *testing.T) {
 	}
 }
 
-// RFC 7516 Section 11.5: a key wrapped with one OAEP hash and labelled as another must fail as any other
+// RFC 7516 Section 11.5: a key wrapped with one OAEP hash and labeled as another must fail as any other
 // undecryptable message does.
 func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 	expected := []byte("Lorem ipsum dolor sit amet")
@@ -1669,8 +1669,8 @@ func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 	}
 
 	for _, wrapped := range algs {
-		for _, labelled := range algs {
-			t.Run(fmt.Sprintf("wrapped=%s,labelled=%s", wrapped.alg, labelled.alg), func(t *testing.T) {
+		for _, labeled := range algs {
+			t.Run(fmt.Sprintf("wrapped=%s,labeled=%s", wrapped.alg, labeled.alg), func(t *testing.T) {
 				body := newAESCBC(32)
 				cek := mustRandomBytes(t, body.keySize())
 
@@ -1678,7 +1678,7 @@ func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 				require.NoError(t, err)
 
 				protected := base64.RawURLEncoding.EncodeToString(
-					[]byte(`{"alg":"` + string(labelled.alg) + `","enc":"A256CBC-HS512"}`))
+					[]byte(`{"alg":"` + string(labeled.alg) + `","enc":"A256CBC-HS512"}`))
 
 				parts, err := body.encrypt(cek, []byte(protected), expected)
 				require.NoError(t, err)
@@ -1691,13 +1691,13 @@ func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 					base64.RawURLEncoding.EncodeToString(parts.tag),
 				}, ".")
 
-				object, err := ParseEncryptedCompact(serialized, []KeyAlgorithm{labelled.alg}, []ContentEncryption{A256CBC_HS512})
+				object, err := ParseEncryptedCompact(serialized, []KeyAlgorithm{labeled.alg}, []ContentEncryption{A256CBC_HS512})
 				require.NoError(t, err)
 
 				plaintext, err := object.Decrypt(rsaTestKey)
 				_, _, plaintextMulti, errMulti := object.DecryptMulti(rsaTestKey)
 
-				if wrapped.alg == labelled.alg {
+				if wrapped.alg == labeled.alg {
 					require.NoError(t, err)
 					require.NoError(t, errMulti)
 					assert.Equal(t, expected, plaintext)
@@ -2103,7 +2103,7 @@ func TestNewEncrypterRejectsUnhonouredRecipientParameters(t *testing.T) {
 			false,
 		},
 		{
-			"DirectKeyHonoursThem",
+			"DirectKeyHonorsThem",
 			Recipient{Algorithm: PBES2_HS256_A128KW, Key: password, PBES2Count: 8192},
 			nil,
 			false,

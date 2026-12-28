@@ -1096,7 +1096,7 @@ func TestParseRejectsB64WithoutCrit(t *testing.T) {
 
 // RFC 7515 Section 4.1.11 constrains "crit" itself: it must not be empty, must not repeat a name, and must not
 // name a parameter which does not occur in the header. All three were accepted, which matters more now that
-// "crit" governs whether "b64" is honoured: an empty list and a list naming an absent parameter are both
+// "crit" governs whether "b64" is honored: an empty list and a list naming an absent parameter are both
 // meaningless instructions to the recipient, and a duplicate hides how many parameters were really marked.
 func TestParseRejectsMalformedCritical(t *testing.T) {
 	key := []byte("0123456789ABCDEF0123456789ABCDEF")

@@ -44,8 +44,8 @@ func NewNumericDate(t time.Time) *NumericDate {
 
 	// While RFC 7519 technically states that NumericDate values may be
 	// non-integer values, we don't bother serializing timestamps in
-	// claims with sub-second accurancy and just round to the nearest
-	// second instead. Not convined sub-second accuracy is useful here.
+	// claims with sub-second accuracy and just round to the nearest
+	// second instead. Not convinced sub-second accuracy is useful here.
 	out := NumericDate(t.Unix())
 
 	return &out

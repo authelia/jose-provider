@@ -451,7 +451,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 	// RFC 7517, Section 4.8 is ambiguous as to whether the digest output should be byte or hex,
 	// for this reason, after base64 decoding, if the size is sha1.Size it's likely that the value is a byte encoded
 	// checksum so we skip this. Otherwise if the checksum was hex encoded we expect a 40 byte sized array so we'll
-	// try to hex decode it. When Marshalling this value we'll always use a base64 encoded version of byte format checksum.
+	// try to hex decode it. When Marshaling this value we'll always use a base64 encoded version of byte format checksum.
 	if len(x5tSHA1bytes) == 2*sha1.Size {
 		hx, err := hex.DecodeString(string(x5tSHA1bytes))
 		if err != nil {

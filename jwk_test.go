@@ -470,11 +470,11 @@ func TestMarshalUnmarshal(t *testing.T) {
 			require.NoError(t, err, "problem marshaling i=%v", i)
 
 			assert.Equal(t, jsonbar2, jsonbar, "roundtrip should not lose information i=%v", i)
-			assert.Equal(t, kid, jwk2.KeyID, "kid did not roundtrip JSON marshalling i=%v", i)
+			assert.Equal(t, kid, jwk2.KeyID, "kid did not roundtrip JSON marshaling i=%v", i)
 
-			assert.Equal(t, "foo", jwk2.Algorithm, "alg did not roundtrip JSON marshalling i=%v", i)
+			assert.Equal(t, "foo", jwk2.Algorithm, "alg did not roundtrip JSON marshaling i=%v", i)
 
-			assert.Equal(t, use, jwk2.Use, "use did not roundtrip JSON marshalling i=%v", i)
+			assert.Equal(t, use, jwk2.Use, "use did not roundtrip JSON marshaling i=%v", i)
 		}
 	}
 }
@@ -503,7 +503,7 @@ func TestMarshalNonPointer(t *testing.T) {
 	}
 
 	out, err := json.Marshal(ek)
-	if !assert.NoError(t, err, "Error marshalling JSON") {
+	if !assert.NoError(t, err, "Error marshaling JSON") {
 		return
 	}
 
@@ -1403,14 +1403,14 @@ func TestMarshalUnmarshalJWKSet(t *testing.T) {
 	set.Keys = append(set.Keys, jwk2)
 
 	jsonbar, err := json.Marshal(&set)
-	assert.NoError(t, err, "problem marshalling set")
+	assert.NoError(t, err, "problem marshaling set")
 
 	var set2 JSONWebKeySet
 
 	err = json.Unmarshal(jsonbar, &set2)
 	require.NoError(t, err, "problem unmarshalling set")
 	jsonbar2, err := json.Marshal(&set2)
-	require.NoError(t, err, "problem marshalling set")
+	require.NoError(t, err, "problem marshaling set")
 	assert.Equal(t, jsonbar2, jsonbar, "roundtrip should not lose information")
 }
 

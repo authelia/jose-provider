@@ -196,7 +196,7 @@ const (
 // Signature algorithms.
 const (
 	// EdDSA is the polymorphic Edwards-curve identifier from RFC 8037. RFC 9864
-	// Section 4.1.2 marks it deprecated in the IANA registry in favour of the
+	// Section 4.1.2 marks it deprecated in the IANA registry in favor of the
 	// fully-specified Ed25519 below, because "EdDSA" alone does not say which
 	// curve is in use and so cannot be negotiated. It stays fully supported here
 	// for compatibility, which is why it carries no Deprecated marker: that would
@@ -532,7 +532,7 @@ func isJSONObject(data []byte) bool {
 	return false
 }
 
-// checkExtraHeaders reports whether caller-supplied extra headers can be honoured as given. The reserved names
+// checkExtraHeaders reports whether caller-supplied extra headers can be honored as given. The reserved names
 // are the ones the signer or encrypter determines for itself: they are seeded into the protected header and the
 // extra headers are then copied over the top, so a caller-supplied value replaces what the operation actually
 // did. The result is signed or authenticated over the header as supplied, leaving a message which is internally
