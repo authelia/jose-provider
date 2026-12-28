@@ -209,7 +209,7 @@ type Recipient struct {
 //
 // The HPKE integrated encryption algorithms, such as [HPKE_0], encrypt the plaintext themselves, so enc has to be empty for
 // them. An OpaqueKeyEncrypter cannot be used with them.
-func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions) (Encrypter, error) {
+func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions) (Encrypter, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	if isIntegratedEncryption(rcpt.Algorithm) {
 		return newIntegratedEncrypter(enc, rcpt, opts)
 	}
@@ -405,7 +405,7 @@ func NewMultiEncrypter(enc ContentEncryption, rcpts []Recipient, opts *Encrypter
 	return encrypter, nil
 }
 
-func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
+func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) { //nolint:gocyclo // The checks are easier to audit together.
 	var recipientInfo recipientKeyInfo
 
 	switch recipient.Algorithm {
@@ -575,7 +575,7 @@ func (ctx *genericEncrypter) Encrypt(plaintext []byte) (*JSONWebEncryption, erro
 }
 
 // Implementation of encrypt method producing a JWE object.
-func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWebEncryption, error) {
+func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWebEncryption, error) { //nolint:gocyclo // The steps are easier to audit together.
 	obj := &JSONWebEncryption{limits: ctx.limits}
 
 	// RFC 7516 Section 7.2.1: the "aad" member MUST be absent when the value is empty. Keeping an empty value would
@@ -722,10 +722,10 @@ func (ctx *genericEncrypter) Options() EncrypterOptions {
 //
 // The decryptionKey argument must contain a private or symmetric key
 // and must have one of these types:
-//   - *ecdsa.PrivateKey
-//   - *ecdh.PrivateKey (X25519 only)
-//   - *rsa.PrivateKey
-//   - hpke.PrivateKey (experimental)
+//   - *[ecdsa.PrivateKey]
+//   - *[ecdh.PrivateKey] (X25519 only)
+//   - *[rsa.PrivateKey]
+//   - [hpke.PrivateKey] (experimental)
 //   - *JSONWebKey
 //   - JSONWebKey
 //   - *JSONWebKeySet
@@ -739,7 +739,7 @@ func (ctx *genericEncrypter) Options() EncrypterOptions {
 //
 // Automatically decompresses plaintext, but returns an error if the decompressed
 // data would be >250kB or >10x the size of the compressed data, whichever is larger.
-func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
+func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) { //nolint:gocyclo // The steps are easier to audit together.
 	if len(obj.recipients) == 0 {
 		return nil, errors.New("go-jose/go-jose: no recipients")
 	}
@@ -872,7 +872,7 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 //
 // RSA private key operations are bounded in the same way, by the MaxRSADecryptions field of [Limits], and exceeding it is
 // reported as ErrRSAWorkLimit.
-func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byte, error) {
+func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byte, error) { //nolint:gocyclo // The steps are easier to audit together.
 	err := obj.checkNoCritical()
 	if err != nil {
 		return -1, Header{}, nil, err

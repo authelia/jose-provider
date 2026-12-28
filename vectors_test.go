@@ -184,7 +184,7 @@ func testVectorJWK(t *testing.T, v vector) {
 }
 
 // checkVectorJWS returns the error of parsing or verifying the message, and asserts everything else about it.
-func checkVectorJWS(t *testing.T, v vector, serialization, message string) error {
+func checkVectorJWS(t *testing.T, v vector, serialization, message string) error { //nolint:gocyclo // The checks are easier to audit together.
 	payload, err := base64.RawURLEncoding.DecodeString(v.Payload)
 	require.NoError(t, err)
 

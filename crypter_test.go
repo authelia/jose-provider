@@ -560,8 +560,7 @@ func TestEncrypterOptions(t *testing.T) {
 
 	enc, err := NewEncrypter(A256GCM, Recipient{Algorithm: A256GCMKW, Key: sharedKey}, opts)
 	if err != nil {
-		fmt.Println(err)
-		assert.Fail(t, "Failed to create encrypter")
+		assert.Fail(t, "Failed to create encrypter", err)
 	}
 
 	assert.Equal(t, enc.Options(), *opts, "Encrypter options do not match")
@@ -583,8 +582,7 @@ func TestEncrypterExtraHeaderInclusion(t *testing.T) {
 
 	enc, err := NewEncrypter(A256GCM, Recipient{Algorithm: A256GCMKW, Key: sharedKey}, opts)
 	if err != nil {
-		fmt.Println(err)
-		assert.Fail(t, "Failed to create encrypter")
+		assert.Fail(t, "Failed to create encrypter", err)
 	}
 
 	assert.Equal(t, enc.Options(), *opts, "Encrypter options do not match")

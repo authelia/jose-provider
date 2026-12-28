@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+// Package josecipher has the algorithms of RFC 7518 which the standard library does not have: AES-CBC with HMAC, the
+// Concat KDF, ECDH-ES and AES key wrap.
 package josecipher
 
 import (
@@ -82,7 +84,7 @@ func (ctx *cbcAEAD) Overhead() int {
 // Seal encrypts and authenticates the plaintext.
 func (ctx *cbcAEAD) Seal(dst, nonce, plaintext, data []byte) []byte {
 	// Output buffer; must take care not to mangle plaintext input.
-	ciphertext := make([]byte, uint64(len(plaintext))+uint64(ctx.Overhead()))[:len(plaintext)]
+	ciphertext := make([]byte, uint64(len(plaintext))+uint64(ctx.Overhead()))[:len(plaintext)] //nolint:gosec // G115: a few octets.
 	copy(ciphertext, plaintext)
 	ciphertext = padBuffer(ciphertext, ctx.blockCipher.BlockSize())
 
@@ -173,8 +175,8 @@ func resize(in []byte, n uint64) (head, tail []byte) {
 // Apply padding.
 func padBuffer(buffer []byte, blockSize int) []byte {
 	missing := blockSize - (len(buffer) % blockSize)
-	ret, out := resize(buffer, uint64(len(buffer))+uint64(missing))
-	padding := bytes.Repeat([]byte{byte(missing)}, missing)
+	ret, out := resize(buffer, uint64(len(buffer))+uint64(missing)) //nolint:gosec // G115: from 1 to the block size.
+	padding := bytes.Repeat([]byte{byte(missing)}, missing)         //nolint:gosec // G115: see above.
 	copy(out, padding)
 
 	return ret

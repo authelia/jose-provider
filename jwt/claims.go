@@ -36,7 +36,7 @@ type Claims struct {
 // See RFC7519 Section 2: https://tools.ietf.org/html/rfc7519#section-2
 type NumericDate int64
 
-// NewNumericDate constructs NumericDate from time.Time value.
+// NewNumericDate constructs NumericDate from [time.Time] value.
 func NewNumericDate(t time.Time) *NumericDate {
 	if t.IsZero() {
 		return nil
@@ -78,7 +78,7 @@ func (n *NumericDate) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Time returns time.Time representation of NumericDate.
+// Time returns [time.Time] representation of NumericDate.
 func (n *NumericDate) Time() time.Time {
 	if n == nil {
 		return time.Time{}

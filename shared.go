@@ -52,7 +52,7 @@ var (
 	// permit. Using such an RSA key is also reported this way. A malformed
 	// key of a supported type does not match it, so it can be used to decide
 	// which keys to skip, as RFC 7517 Section 5 recommends for a JWK Set. The
-	// error may be wrapped, so it should be matched with errors.Is.
+	// error may be wrapped, so it should be matched with [errors.Is].
 	ErrUnsupportedKeyType = errors.New("go-jose/go-jose: unsupported key type/format")
 
 	// ErrInvalidKeySize indicates that the given key is not the correct size
@@ -76,7 +76,7 @@ var (
 	ErrMissingX5cHeader = errors.New("go-jose/go-jose: no x5c header present in message")
 
 	// ErrUnsupportedEllipticCurve indicates unsupported or unknown elliptic curve has been found. It wraps
-	// ErrUnsupportedKeyType, so an error matching it with errors.Is matches both.
+	// ErrUnsupportedKeyType, so an error matching it with [errors.Is] matches both.
 	ErrUnsupportedEllipticCurve = fmt.Errorf("%w: unsupported/unknown elliptic curve", ErrUnsupportedKeyType)
 
 	// ErrUnsupportedCriticalHeader is returned when a header is marked critical but not supported by go-jose.
@@ -241,7 +241,7 @@ const (
 	DEFLATE = CompressionAlgorithm("DEF") // DEFLATE (RFC 1951).
 )
 
-// A key in the protected header of a JWS object. Use of the Header...
+// HeaderKey is a key in the protected header of a JWS object. Use of the Header...
 // constants is preferred to enhance type safety.
 type HeaderKey string
 
@@ -632,7 +632,7 @@ func (parsed rawHeader) getB64() (bool, error) {
 }
 
 // sanitized produces a cleaned-up header object from the raw JSON.
-func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) {
+func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) { //nolint:gocyclo // The checks are easier to audit together.
 	h.limits = limits
 
 	for k, v := range parsed {
@@ -719,7 +719,7 @@ func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) {
 	return
 }
 
-// marshalHeaderValue serializes the value of a header parameter. A JWK is subject to the given limits, where json.Marshal
+// marshalHeaderValue serializes the value of a header parameter. A JWK is subject to the given limits, where [json.Marshal]
 // would have it subject to the defaults.
 func marshalHeaderValue(v any, limits Limits) (json.RawMessage, error) {
 	switch key := v.(type) {
@@ -815,11 +815,11 @@ func (parsed rawHeader) merge(src *rawHeader) {
 func curveName(crv elliptic.Curve) (string, error) {
 	switch crv {
 	case elliptic.P256():
-		return "P-256", nil
+		return crvP256, nil
 	case elliptic.P384():
-		return "P-384", nil
+		return crvP384, nil
 	case elliptic.P521():
-		return "P-521", nil
+		return crvP521, nil
 	default:
 		return "", ErrUnsupportedEllipticCurve
 	}

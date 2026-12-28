@@ -116,20 +116,20 @@ func ExampleNewEncrypter_publicKey() {
 	var publicKey *rsa.PublicKey
 
 	// Instantiate an encrypter using RSA-OAEP with AES128-GCM.
-	NewEncrypter(A128GCM, Recipient{Algorithm: RSA_OAEP, Key: publicKey}, nil)
+	_, _ = NewEncrypter(A128GCM, Recipient{Algorithm: RSA_OAEP, Key: publicKey}, nil)
 
 	// Instantiate an encrypter using RSA-PKCS1v1.5 with AES128-CBC+HMAC.
-	NewEncrypter(A128CBC_HS256, Recipient{Algorithm: RSA1_5, Key: publicKey}, nil)
+	_, _ = NewEncrypter(A128CBC_HS256, Recipient{Algorithm: RSA1_5, Key: publicKey}, nil)
 }
 
 func ExampleNewEncrypter_symmetric() {
 	var sharedKey []byte
 
 	// Instantiate an encrypter using AES128-GCM with AES-GCM key wrap.
-	NewEncrypter(A128GCM, Recipient{Algorithm: A128GCMKW, Key: sharedKey}, nil)
+	_, _ = NewEncrypter(A128GCM, Recipient{Algorithm: A128GCMKW, Key: sharedKey}, nil)
 
 	// Instantiate an encrypter using AES128-GCM directly, w/o key wrapping.
-	NewEncrypter(A128GCM, Recipient{Algorithm: DIRECT, Key: sharedKey}, nil)
+	_, _ = NewEncrypter(A128GCM, Recipient{Algorithm: DIRECT, Key: sharedKey}, nil)
 }
 
 func ExampleNewSigner_publicKey() {
@@ -139,20 +139,20 @@ func ExampleNewSigner_publicKey() {
 	)
 
 	// Instantiate a signer using RSA-PKCS#1v1.5 with SHA-256.
-	NewSigner(SigningKey{Algorithm: RS256, Key: rsaPrivateKey}, nil)
+	_, _ = NewSigner(SigningKey{Algorithm: RS256, Key: rsaPrivateKey}, nil)
 
 	// Instantiate a signer using ECDSA with SHA-384.
-	NewSigner(SigningKey{Algorithm: ES384, Key: ecdsaPrivateKey}, nil)
+	_, _ = NewSigner(SigningKey{Algorithm: ES384, Key: ecdsaPrivateKey}, nil)
 }
 
 func ExampleNewSigner_symmetric() {
 	var sharedKey []byte
 
 	// Instantiate an signer using HMAC-SHA256.
-	NewSigner(SigningKey{Algorithm: HS256, Key: sharedKey}, nil)
+	_, _ = NewSigner(SigningKey{Algorithm: HS256, Key: sharedKey}, nil)
 
 	// Instantiate an signer using HMAC-SHA512.
-	NewSigner(SigningKey{Algorithm: HS512, Key: sharedKey}, nil)
+	_, _ = NewSigner(SigningKey{Algorithm: HS512, Key: sharedKey}, nil)
 }
 
 func ExampleNewMultiEncrypter() {
@@ -162,7 +162,7 @@ func ExampleNewMultiEncrypter() {
 	)
 
 	// Instantiate an encrypter using AES-GCM.
-	NewMultiEncrypter(A128GCM, []Recipient{
+	_, _ = NewMultiEncrypter(A128GCM, []Recipient{
 		{Algorithm: A128GCMKW, Key: sharedKey},
 		{Algorithm: RSA_OAEP, Key: publicKey},
 	}, nil)
@@ -175,7 +175,7 @@ func ExampleNewMultiSigner() {
 	)
 
 	// Instantiate a signer for multiple recipients.
-	NewMultiSigner([]SigningKey{
+	_, _ = NewMultiSigner([]SigningKey{
 		{Algorithm: HS256, Key: sharedKey},
 		{Algorithm: PS384, Key: privateKey},
 	}, nil)
@@ -185,7 +185,7 @@ func ExampleEncrypter_encrypt() {
 	// Encrypt a plaintext in order to get an encrypted JWE object.
 	var plaintext = []byte("This is a secret message")
 
-	encrypter.Encrypt(plaintext)
+	_, _ = encrypter.Encrypt(plaintext)
 }
 
 func ExampleEncrypter_encryptWithAuthData() {
@@ -197,5 +197,5 @@ func ExampleEncrypter_encryptWithAuthData() {
 		aad       = []byte("This is authenticated, but public data")
 	)
 
-	encrypter.EncryptWithAuthData(plaintext, aad)
+	_, _ = encrypter.EncryptWithAuthData(plaintext, aad)
 }

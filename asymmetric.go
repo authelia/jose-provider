@@ -13,12 +13,13 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: RFC 7518 Section 4.3 defines RSA-OAEP with it.
 	"crypto/sha256"
 	"crypto/sha512"
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 
 	josecipher "authelia.com/provider/jose/cipher"
 	"authelia.com/provider/jose/internal/json"
@@ -264,9 +265,9 @@ func (ctx rsaEncrypterVerifier) encrypt(cek []byte, alg KeyAlgorithm) ([]byte, e
 
 	switch alg {
 	case RSA1_5:
-		return rsa.EncryptPKCS1v15(randReader, ctx.publicKey, cek)
+		return rsa.EncryptPKCS1v15(randReader, ctx.publicKey, cek) //nolint:staticcheck // RFC 7518 Section 4.2 defines RSA1_5 with it.
 	case RSA_OAEP:
-		return rsa.EncryptOAEP(sha1.New(), randReader, ctx.publicKey, cek, []byte{})
+		return rsa.EncryptOAEP(sha1.New(), randReader, ctx.publicKey, cek, []byte{}) //nolint:gosec // G401: see the import.
 	case RSA_OAEP_256:
 		return rsa.EncryptOAEP(sha256.New(), randReader, ctx.publicKey, cek, []byte{})
 	case RSA_OAEP_384:
@@ -309,7 +310,7 @@ func (ctx rsaDecrypterSigner) decrypt(jek []byte, alg KeyAlgorithm, generator ke
 
 		// Perform some input validation. The ciphertext is the octet length of the modulus, which rounds up: a
 		// modulus whose bit length is not a multiple of eight still takes a whole final octet.
-		keyBytes := ctx.privateKey.PublicKey.Size()
+		keyBytes := ctx.privateKey.Size()
 		if keyBytes != len(jek) {
 			// Input size is incorrect, the encrypted payload should always match
 			// the size of the public modulus (e.g. using a 2048 bit key will
@@ -326,12 +327,12 @@ func (ctx rsaDecrypterSigner) decrypt(jek []byte, alg KeyAlgorithm, generator ke
 		// prevent chosen-ciphertext attacks as described in RFC 3218, "Preventing
 		// the Million Message Attack on Cryptographic Message Syntax". We are
 		// therefore deliberately ignoring errors here.
-		_ = rsa.DecryptPKCS1v15SessionKey(rand.Reader, ctx.privateKey, jek, cek)
+		_ = rsa.DecryptPKCS1v15SessionKey(rand.Reader, ctx.privateKey, jek, cek) //nolint:staticcheck // RFC 7518 Section 4.2 defines RSA1_5 with it.
 
 		return cek, nil
 	case RSA_OAEP:
 		// Use rand.Reader for RSA blinding.
-		return rsa.DecryptOAEP(sha1.New(), rand.Reader, ctx.privateKey, jek, []byte{})
+		return rsa.DecryptOAEP(sha1.New(), rand.Reader, ctx.privateKey, jek, []byte{}) //nolint:gosec // G401: see the import.
 	case RSA_OAEP_256:
 		// Use rand.Reader for RSA blinding.
 		return rsa.DecryptOAEP(sha256.New(), rand.Reader, ctx.privateKey, jek, []byte{})
@@ -714,10 +715,8 @@ func (ctx ecDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm)
 	sBytesPadded := make([]byte, keyBytes)
 	copy(sBytesPadded[keyBytes-len(sBytes):], sBytes)
 
-	out := append(rBytesPadded, sBytesPadded...)
-
 	return Signature{
-		Signature: out,
+		Signature: slices.Concat(rBytesPadded, sBytesPadded),
 		protected: &rawHeader{},
 	}, nil
 }

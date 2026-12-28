@@ -109,7 +109,7 @@ func FuzzJWSVerify(f *testing.F) {
 	})
 }
 
-func FuzzJWEDecrypt(f *testing.F) {
+func FuzzJWEDecrypt(f *testing.F) { //nolint:gocyclo // One corpus for each kind of message.
 	for _, alg := range []jose.KeyAlgorithm{
 		jose.RSA_OAEP_256, jose.RSA_OAEP_384, jose.RSA_OAEP_512, jose.A256KW, jose.DIRECT, jose.ECDH_ES, jose.ECDH_ES_A128KW,
 		jose.HPKE_0_KE, jose.HPKE_7_KE, jose.HPKE_9_KE, jose.HPKE_12_KE,

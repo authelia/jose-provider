@@ -16,7 +16,7 @@ func expand(args []string) error {
 	fs := flag.NewFlagSet("expand", flag.ExitOnError)
 	expandFormatFlag := fs.String("format", "", "Type of message to expand (JWS or JWE, defaults to JWE)")
 	registerCommon(fs)
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	bytes, err := readInput(*inFile)
 	if err != nil {

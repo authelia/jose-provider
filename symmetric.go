@@ -369,7 +369,7 @@ func (ctx aeadContentCipher) decrypt(key, aad []byte, parts *aeadParts) ([]byte,
 	return aead.Open(nil, parts.iv, append(parts.ciphertext, parts.tag...), aad)
 }
 
-func (ctx *symmetricKeyCipher) encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) {
+func (ctx *symmetricKeyCipher) encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	switch alg {
 	case DIRECT:
 		return recipientInfo{
@@ -467,7 +467,7 @@ func (ctx *symmetricKeyCipher) encryptKey(cek []byte, alg KeyAlgorithm) (recipie
 	return recipientInfo{}, ErrUnsupportedAlgorithm
 }
 
-func (ctx *symmetricKeyCipher) decryptKey(headers rawHeader, recipient *recipientInfo, generator keyGenerator) ([]byte, error) {
+func (ctx *symmetricKeyCipher) decryptKey(headers rawHeader, recipient *recipientInfo, generator keyGenerator) ([]byte, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	if recipient == nil {
 		return nil, fmt.Errorf("go-jose/go-jose: missing recipient")
 	}

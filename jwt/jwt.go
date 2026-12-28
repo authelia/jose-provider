@@ -21,6 +21,7 @@ type JSONWebToken struct {
 	Headers           []jose.Header
 }
 
+// NestedJSONWebToken represents a signed JSON Web Token which is encrypted.
 type NestedJSONWebToken struct {
 	enc     *jose.JSONWebEncryption
 	Headers []jose.Header
@@ -71,6 +72,7 @@ func (t *JSONWebToken) UnsafeClaimsWithoutVerification(dest ...any) error {
 	return nil
 }
 
+// Decrypt decrypts the token, and parses the signed token inside, whose signature is yet to be verified.
 func (t *NestedJSONWebToken) Decrypt(decryptionKey any) (*JSONWebToken, error) {
 	b, err := t.enc.Decrypt(decryptionKey)
 	if err != nil {

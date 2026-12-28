@@ -36,7 +36,7 @@ func writeOutput(path string, data []byte) error {
 	var err error
 
 	if path != "" {
-		err = os.WriteFile(path, data, 0644)
+		err = os.WriteFile(path, data, 0644) //nolint:gosec // G306: keys are not written here, and others may read the messages.
 	} else {
 		_, err = os.Stdout.Write(data)
 	}

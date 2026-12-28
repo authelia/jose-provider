@@ -243,8 +243,8 @@ func makeOpaqueSigner(t *testing.T, signingKey any, alg SignatureAlgorithm) *sig
 	}
 }
 
-func makeOpaqueVerifier(t *testing.T, verificationKey []any, alg SignatureAlgorithm) *verifyWrapper {
-	verifiers := []payloadVerifier{}
+func makeOpaqueVerifier(t *testing.T, verificationKey []any, alg SignatureAlgorithm) *verifyWrapper { //nolint:unparam // The same parameters as makeOpaqueSigner.
+	verifiers := make([]payloadVerifier, 0, len(verificationKey))
 
 	for _, vk := range verificationKey {
 		verifier, err := newVerifier(vk, Limits{})
@@ -299,7 +299,7 @@ func makeOpaqueKeyEncrypter(t *testing.T, signingKey any, alg KeyAlgorithm, kid 
 	}
 }
 
-func makeOpaqueKeyDecrypter(t *testing.T, decryptionKey any, alg KeyAlgorithm) *keyDecryptWrapper {
+func makeOpaqueKeyDecrypter(t *testing.T, decryptionKey any, alg KeyAlgorithm) *keyDecryptWrapper { //nolint:unparam // The same parameters as makeOpaqueKeyEncrypter.
 	kd, err := newDecrypter(decryptionKey, Limits{})
 	require.NoError(t, err)
 

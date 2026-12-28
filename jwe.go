@@ -101,7 +101,9 @@ func (obj JSONWebEncryption) checkNoCritical() error {
 }
 
 func (obj JSONWebEncryption) checkCompression() error {
-	unprotected := []*rawHeader{obj.unprotected}
+	unprotected := make([]*rawHeader, 0, 1+len(obj.recipients))
+	unprotected = append(unprotected, obj.unprotected)
+
 	for i := range obj.recipients {
 		unprotected = append(unprotected, obj.recipients[i].header)
 	}
@@ -305,7 +307,7 @@ func ParseEncryptedJSON(
 }
 
 // sanitized produces a cleaned-up JWE object from the raw JSON.
-func (parsed *rawJSONWebEncryption) sanitized(
+func (parsed *rawJSONWebEncryption) sanitized( //nolint:gocyclo // The checks are easier to audit together.
 	keyEncryptionAlgorithms []KeyAlgorithm,
 	contentEncryption []ContentEncryption,
 	limits Limits,

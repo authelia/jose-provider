@@ -14,7 +14,7 @@ import (
 	"crypto/elliptic"
 	"crypto/hpke"
 	"crypto/rsa"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: RFC 7517 Section 4.8 defines "x5t" with it.
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -119,7 +119,7 @@ func MarshalJSONWebKey(key JSONWebKey, opts ...Option) ([]byte, error) {
 	return key.marshalJSON(limitsFrom(opts))
 }
 
-func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
+func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	var (
 		raw *rawJSONWebKey
 		err error
@@ -167,7 +167,7 @@ func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 	raw.Use = k.Use
 	raw.KeyOps = k.KeyOps
 
-	if raw.Kty == "AKP" {
+	if raw.Kty == ktyAKP {
 		// RFC 9964 requires "alg" on every AKP key, and mldsaRawJWK already
 		// derived it from the key's parameter set, while hpkeRawJWK requires the
 		// caller's Algorithm and has checked it against the key. Rather than let a caller's
@@ -217,7 +217,7 @@ func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 	// ensure we don't accidentally produce a JWK with semantically inconsistent
 	// data in the headers.
 	if len(k.Certificates) > 0 {
-		expectedSHA1 := sha1.Sum(k.Certificates[0].Raw)
+		expectedSHA1 := sha1.Sum(k.Certificates[0].Raw) //nolint:gosec // G401: see the import.
 		expectedSHA256 := sha256.Sum256(k.Certificates[0].Raw)
 
 		if len(k.CertificateThumbprintSHA1) > 0 && !bytes.Equal(k.CertificateThumbprintSHA1, expectedSHA1[:]) {
@@ -272,7 +272,7 @@ var errPrivateKey = errors.New("go-jose/go-jose: JWK contains private parameters
 // If allowPrivate is false, a JWK with private key material is rejected with errPrivateKey before any of it is parsed,
 // which makes the function safe for use against untrusted input. A key of an unsupported type or curve is reported as
 // unsupported whether or not it appears to have private key material.
-func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits) (err error) {
+func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits) (err error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	var raw rawJSONWebKey
 
 	err = json.Unmarshal(data, &raw)
@@ -320,7 +320,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 	}
 
 	switch raw.Kty {
-	case "EC":
+	case ktyEC:
 		if raw.D != nil {
 			key, err = raw.ecPrivateKey()
 			if err != nil {
@@ -336,7 +336,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 
 			keyPub = key
 		}
-	case "RSA":
+	case ktyRSA:
 		if raw.D != nil {
 			key, err = raw.rsaPrivateKey(limits)
 			if err != nil {
@@ -352,7 +352,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 
 			keyPub = key
 		}
-	case "oct":
+	case ktyOct:
 		if len(certs) > 0 {
 			return errors.New("go-jose/go-jose: invalid JWK, found 'oct' (symmetric) key with cert chain")
 		}
@@ -361,14 +361,14 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 		if err != nil {
 			return err
 		}
-	case "OKP":
+	case ktyOKP:
 		// RFC 8037 Section 2: the "crv" parameter MUST be present.
 		if raw.Crv == "" {
 			return errors.New("go-jose/go-jose: invalid OKP key, missing crv value")
 		}
 
 		switch raw.Crv {
-		case "Ed25519":
+		case crvEd25519:
 			if raw.D != nil {
 				key, err = raw.edPrivateKey()
 				if err != nil {
@@ -401,7 +401,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 				keyPub = key
 			}
 		}
-	case "AKP":
+	case ktyAKP:
 		if isPostQuantumHPKE(KeyAlgorithm(raw.Alg)) {
 			// crypto/x509 decodes no key of this type, so a chain can never be shown to match.
 			if len(certs) > 0 {
@@ -493,7 +493,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 	// If certificate chain *and* thumbprints are set, verify correctness.
 	if len(k.Certificates) > 0 {
 		leaf := k.Certificates[0]
-		sha1sum := sha1.Sum(leaf.Raw)
+		sha1sum := sha1.Sum(leaf.Raw) //nolint:gosec // G401: see the import.
 		sha256sum := sha256.Sum256(leaf.Raw)
 
 		if len(k.CertificateThumbprintSHA1) > 0 && !bytes.Equal(sha1sum[:], k.CertificateThumbprintSHA1) {
@@ -523,7 +523,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 //	ranges.
 func (key rawJSONWebKey) checkSupported() error {
 	switch key.Kty {
-	case "EC":
+	case ktyEC:
 		if key.Crv == "" {
 			return nil
 		}
@@ -531,13 +531,13 @@ func (key rawJSONWebKey) checkSupported() error {
 		_, err := ellipticCurve(key.Crv)
 
 		return err
-	case "OKP":
-		if key.Crv != "" && key.Crv != "Ed25519" && key.Crv != crvX25519 {
+	case ktyOKP:
+		if key.Crv != "" && key.Crv != crvEd25519 && key.Crv != crvX25519 {
 			return ErrUnsupportedKeyType
 		}
 
 		return nil
-	case "RSA", "oct", "AKP", "":
+	case ktyRSA, ktyOct, ktyAKP, "":
 		return nil
 	default:
 		return ErrUnsupportedKeyType
@@ -703,15 +703,15 @@ func checkPublicJWK(data []byte) error {
 	_ = json.Unmarshal(members["crv"], &crv)
 
 	switch kty {
-	case "RSA", "oct", "AKP":
-	case "EC":
+	case ktyRSA, ktyOct, ktyAKP:
+	case ktyEC:
 		switch crv {
-		case "P-256", "P-384", "P-521":
+		case crvP256, crvP384, crvP521:
 		default:
 			return ErrUnsupportedKeyType
 		}
-	case "OKP":
-		if crv != "Ed25519" && crv != crvX25519 {
+	case ktyOKP:
+		if crv != crvEd25519 && crv != crvX25519 {
 			return ErrUnsupportedKeyType
 		}
 	default:
@@ -805,7 +805,7 @@ func rsaThumbprintInput(n *big.Int, e int, limits Limits) (string, error) {
 }
 
 func edThumbprintInput(ed ed25519.PublicKey) (string, error) {
-	crv := "Ed25519"
+	crv := crvEd25519
 
 	if err := validateEd25519PublicKey(ed); err != nil {
 		return "", err
@@ -817,12 +817,12 @@ func edThumbprintInput(ed ed25519.PublicKey) (string, error) {
 
 // Thumbprint computes the JWK Thumbprint of a key using the
 // indicated hash algorithm. The opts can be used to change the [Limits] the key is subject to.
-func (k *JSONWebKey) Thumbprint(hash crypto.Hash, opts ...Option) ([]byte, error) {
+func (k *JSONWebKey) Thumbprint(hash crypto.Hash, opts ...Option) ([]byte, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	limits := limitsFrom(opts)
 
 	// A typed nil satisfies the type switch below, and each case arm reads a field of the key it matched, so the
 	// nil has to be turned away before the switch rather than inside any one of its arms.
-	if value := reflect.ValueOf(k.Key); value.Kind() == reflect.Ptr && value.IsNil() {
+	if value := reflect.ValueOf(k.Key); value.Kind() == reflect.Pointer && value.IsNil() {
 		return nil, fmt.Errorf("go-jose/go-jose: nil key of type '%s'", value.Type())
 	}
 
@@ -915,7 +915,7 @@ func (k *JSONWebKey) IsPublic() bool {
 // a public side: "sign" with "verify", "decrypt" with "encrypt" and "unwrapKey" with "wrapKey". The returned key
 // lists the public side of each in their place, once each, so it permits the operations that undo the private
 // key's work. Every other value is kept as it is.
-func (k *JSONWebKey) Public() JSONWebKey {
+func (k *JSONWebKey) Public() JSONWebKey { //nolint:gocyclo // One case for each type of key or algorithm.
 	switch key := k.Key.(type) {
 	case *ecdsa.PublicKey:
 		if key == nil {
@@ -974,9 +974,9 @@ func (k *JSONWebKey) Public() JSONWebKey {
 }
 
 var jwkPublicKeyOps = map[string]string{
-	"sign":      "verify",
-	"decrypt":   "encrypt",
-	"unwrapKey": "wrapKey",
+	keyOpSign:      keyOpVerify,
+	keyOpDecrypt:   keyOpEncrypt,
+	keyOpUnwrapKey: keyOpWrapKey,
 }
 
 func publicKeyOps(keyOps []string) []string {
@@ -1001,7 +1001,7 @@ func publicKeyOps(keyOps []string) []string {
 
 // Valid checks that the key contains the expected parameters. The opts can be used to change the [Limits] the key is
 // subject to.
-func (k *JSONWebKey) Valid(opts ...Option) bool {
+func (k *JSONWebKey) Valid(opts ...Option) bool { //nolint:gocyclo // One case for each type of key or algorithm.
 	limits := limitsFrom(opts)
 
 	if k.Key == nil {
@@ -1108,8 +1108,8 @@ func fromEdPublicKey(pub ed25519.PublicKey) (*rawJSONWebKey, error) {
 	}
 
 	return &rawJSONWebKey{
-		Kty: "OKP",
-		Crv: "Ed25519",
+		Kty: ktyOKP,
+		Crv: crvEd25519,
 		X:   newBuffer(pub),
 	}, nil
 }
@@ -1134,7 +1134,7 @@ func fromRsaPublicKey(pub *rsa.PublicKey, limits Limits) (*rawJSONWebKey, error)
 	}
 
 	return &rawJSONWebKey{
-		Kty: "RSA",
+		Kty: ktyRSA,
 		N:   newBuffer(pub.N.Bytes()),
 		E:   newBufferFromInt(uint64(pub.E)),
 	}, nil
@@ -1143,11 +1143,11 @@ func fromRsaPublicKey(pub *rsa.PublicKey, limits Limits) (*rawJSONWebKey, error)
 // ellipticCurve returns the curve an EC key's "crv" value names, and is the inverse of curveName.
 func ellipticCurve(crv string) (elliptic.Curve, error) {
 	switch crv {
-	case "P-256":
+	case crvP256:
 		return elliptic.P256(), nil
-	case "P-384":
+	case crvP384:
 		return elliptic.P384(), nil
-	case "P-521":
+	case crvP521:
 		return elliptic.P521(), nil
 	case "":
 		// RFC 7518 Section 6.2.1: the "crv" parameter MUST be present.
@@ -1218,7 +1218,7 @@ func fromEcPublicKey(pub *ecdsa.PublicKey) (*rawJSONWebKey, error) {
 	}
 
 	key := &rawJSONWebKey{
-		Kty: "EC",
+		Kty: ktyEC,
 		Crv: name,
 		X:   newFixedSizeBuffer(xBytes, size),
 		Y:   newFixedSizeBuffer(yBytes, size),
@@ -1538,7 +1538,7 @@ func fromEcPrivateKey(ec *ecdsa.PrivateKey) (*rawJSONWebKey, error) {
 		return nil, err
 	}
 
-	if ec.D == nil || ec.D.Sign() <= 0 || len(ec.D.Bytes()) > dSize(ec.PublicKey.Curve) || ec.D.Cmp(ec.PublicKey.Curve.Params().N) >= 0 {
+	if ec.D == nil || ec.D.Sign() <= 0 || len(ec.D.Bytes()) > dSize(ec.Curve) || ec.D.Cmp(ec.Curve.Params().N) >= 0 {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid EC private key")
 	}
 
@@ -1546,7 +1546,7 @@ func fromEcPrivateKey(ec *ecdsa.PrivateKey) (*rawJSONWebKey, error) {
 		return nil, errors.New("go-jose/go-jose: invalid EC private key, x and y do not match d")
 	}
 
-	raw.D = newFixedSizeBuffer(ec.D.Bytes(), dSize(ec.PublicKey.Curve))
+	raw.D = newFixedSizeBuffer(ec.D.Bytes(), dSize(ec.Curve))
 
 	return raw, nil
 }
@@ -1595,7 +1595,7 @@ func fromSymmetricKey(key []byte) (*rawJSONWebKey, error) {
 	}
 
 	return &rawJSONWebKey{
-		Kty: "oct",
+		Kty: ktyOct,
 		K:   newBuffer(key),
 	}, nil
 }
@@ -1622,38 +1622,38 @@ const (
 )
 
 var (
-	jwkOpsSign   = []string{"sign"}
-	jwkOpsVerify = []string{"verify"}
+	jwkOpsSign   = []string{keyOpSign}
+	jwkOpsVerify = []string{keyOpVerify}
 )
 
 func jweKeyOps(alg KeyAlgorithm, encrypt bool) []string {
 	switch alg {
 	case DIRECT, HPKE_0, HPKE_1, HPKE_2, HPKE_3, HPKE_4, HPKE_7:
 		if encrypt {
-			return []string{"encrypt"}
+			return []string{keyOpEncrypt}
 		}
 
-		return []string{"decrypt"}
+		return []string{keyOpDecrypt}
 	case ECDH_ES, ECDH_ES_A128KW, ECDH_ES_A192KW, ECDH_ES_A256KW, PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW:
-		return []string{"deriveKey"}
+		return []string{keyOpDeriveKey}
 	default:
 		if encrypt {
-			return []string{"wrapKey"}
+			return []string{keyOpWrapKey}
 		}
 
-		return []string{"unwrapKey"}
+		return []string{keyOpUnwrapKey}
 	}
 }
 
 var jwkKeyOpsUse = map[string]string{
-	"sign":       jwkUseSignature,
-	"verify":     jwkUseSignature,
-	"encrypt":    jwkUseEncryption,
-	"decrypt":    jwkUseEncryption,
-	"wrapKey":    jwkUseEncryption,
-	"unwrapKey":  jwkUseEncryption,
-	"deriveKey":  jwkUseEncryption,
-	"deriveBits": jwkUseEncryption,
+	keyOpSign:      jwkUseSignature,
+	keyOpVerify:    jwkUseSignature,
+	keyOpEncrypt:   jwkUseEncryption,
+	keyOpDecrypt:   jwkUseEncryption,
+	keyOpWrapKey:   jwkUseEncryption,
+	keyOpUnwrapKey: jwkUseEncryption,
+	keyOpDeriveKey: jwkUseEncryption,
+	"deriveBits":   jwkUseEncryption,
 }
 
 func checkKeyOps(use string, keyOps []string) error {

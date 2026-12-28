@@ -180,7 +180,7 @@ func mldsaRawJWK(key any) (*rawJSONWebKey, bool, error) {
 	}
 
 	raw := &rawJSONWebKey{
-		Kty: "AKP",
+		Kty: ktyAKP,
 		Alg: string(alg),
 		Pub: newBuffer(pub.Bytes()),
 	}
@@ -202,12 +202,12 @@ func mldsaRawJWK(key any) (*rawJSONWebKey, bool, error) {
 // malformed instead, and does not match that error.
 //
 // A parsed key can never carry an alg/material disagreement: params is derived
-// from raw.Alg below, and mldsa.NewPrivateKey/NewPublicKey both reject key
+// from raw.Alg below, and [mldsa.NewPrivateKey] and [mldsa.NewPublicKey] both reject key
 // material whose length disagrees with those params.
 //
 // When certPub is non-nil it is checked against the key's public half here,
 // using (*mldsa.PublicKey).Equal, so that the caller does not have to compare
-// unexported crypto/mldsa internals with reflect.DeepEqual.
+// unexported crypto/mldsa internals with [reflect.DeepEqual].
 func mldsaParseJWK(raw *rawJSONWebKey, certPub any) (any, error) {
 	if raw.Alg == "" {
 		return nil, errors.New("go-jose/go-jose: invalid AKP key, missing alg value")

@@ -128,7 +128,7 @@ func newFixedSizeBuffer(data []byte, length int) *byteBuffer {
 		panic("go-jose/go-jose: invalid call to newFixedSizeBuffer (len(data) > length)")
 	}
 
-	pad := make([]byte, length-len(data))
+	pad := make([]byte, length-len(data), length)
 
 	return newBuffer(append(pad, data...))
 }

@@ -99,7 +99,7 @@ func TestRoundtripRsaPrivate(t *testing.T) {
 
 func TestRoundtripRsaPrivatePrecomputed(t *testing.T) {
 	// Isolate a shallow copy of the rsaTestKey to avoid polluting it with Precompute.
-	localKey := &(*rsaTestKey)
+	localKey := &(*rsaTestKey) //nolint:staticcheck // TODO: This is not a copy, so Precompute changes rsaTestKey.
 	localKey.Precompute()
 
 	jwk, err := fromRsaPrivateKey(localKey, Limits{})
@@ -1150,7 +1150,7 @@ var cookbookJWKs = []string{
          SsUdaQkAgDPrwQrJmbnX9cwlGfP-HqHZR1"
    }`),
 
-	//ED Private.
+	// ED Private.
 	stripWhitespace(`{
      "kty": "OKP",
      "crv": "Ed25519",

@@ -20,7 +20,7 @@ import (
 )
 
 // NewSigningKey generates a keypair for corresponding SignatureAlgorithm.
-func NewSigningKey(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, crypto.PrivateKey, error) {
+func NewSigningKey(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, crypto.PrivateKey, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	switch alg {
 	case jose.ES256, jose.ES384, jose.ES512, jose.EdDSA:
 		keylen := map[jose.SignatureAlgorithm]int{

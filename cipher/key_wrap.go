@@ -86,7 +86,7 @@ func KeyUnwrap(block cipher.Block, ciphertext []byte) ([]byte, error) {
 	buffer := make([]byte, 16)
 	tBytes := make([]byte, 8)
 
-	copy(buffer[:8], ciphertext[:8])
+	copy(buffer[:8], ciphertext[:8]) //nolint:gosec // G602: it has at least 24 octets, see above.
 
 	for t := 6*n - 1; t >= 0; t-- {
 		binary.BigEndian.PutUint64(tBytes, uint64(t+1))

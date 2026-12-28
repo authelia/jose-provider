@@ -8,7 +8,6 @@ import (
 	"crypto"
 	"crypto/aes"
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -577,7 +576,7 @@ func TestX25519DecryptRejectsHeaders(t *testing.T) {
 		{"ShouldRejectMissingEPK", rawHeader{}, "missing epk header"},
 		{"ShouldRejectPrivateEPK", rawHeader{headerEPK: epk(private)}, "invalid epk header"},
 		{"ShouldRejectECEPK", rawHeader{headerEPK: epk(&ecTestKey256.PublicKey)}, "invalid public key in epk header"},
-		{"ShouldRejectEd25519EPK", rawHeader{headerEPK: epk(ed25519.PublicKey(ed25519PublicKey))}, "invalid public key in epk header"},
+		{"ShouldRejectEd25519EPK", rawHeader{headerEPK: epk(ed25519PublicKey)}, "invalid public key in epk header"},
 		{"ShouldRejectInvalidAPU", rawHeader{headerEPK: epk(public), headerAPU: makeRawMessage([]byte(`1`))}, "invalid apu header"},
 		{"ShouldRejectInvalidAPV", rawHeader{headerEPK: epk(public), headerAPV: makeRawMessage([]byte(`1`))}, "invalid apv header"},
 	}

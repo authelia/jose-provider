@@ -546,7 +546,7 @@ func TestNewSignerRejectsMismatchedPrivateKey(t *testing.T) {
 	mismatchedEC := &ecdsa.PrivateKey{PublicKey: otherEC.PublicKey, D: ecTestKey256.D}
 
 	mismatchedRSA := *rsaTestKey
-	mismatchedRSA.PublicKey.N = new(big.Int).Add(rsaTestKey.N, big.NewInt(2))
+	mismatchedRSA.N = new(big.Int).Add(rsaTestKey.N, big.NewInt(2))
 
 	testCases := []struct {
 		name string

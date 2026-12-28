@@ -13,6 +13,7 @@ import (
 	"authelia.com/provider/jose"
 )
 
+// LoadJSONWebKey parses a JWK, and returns an error if it is not valid, or if whether it is public differs from pub.
 func LoadJSONWebKey(json []byte, pub bool) (*jose.JSONWebKey, error) {
 	var jwk jose.JSONWebKey
 

@@ -79,7 +79,7 @@ func deriveECDHES(alg string, apuData, apvData, zBytes []byte, size int) []byte 
 
 	// suppPubInfo is the encoded length of the output size in bits.
 	supPubInfo := make([]byte, 4)
-	binary.BigEndian.PutUint32(supPubInfo, uint32(size)*8)
+	binary.BigEndian.PutUint32(supPubInfo, uint32(size)*8) //nolint:gosec // G115: the size of a key.
 
 	reader := NewConcatKDF(crypto.SHA256, zBytes, algID, ptyUInfo, ptyVInfo, supPubInfo, []byte{})
 	key := make([]byte, size)
@@ -92,7 +92,7 @@ func deriveECDHES(alg string, apuData, apvData, zBytes []byte, size int) []byte 
 
 func lengthPrefixed(data []byte) []byte {
 	out := make([]byte, len(data)+4)
-	binary.BigEndian.PutUint32(out, uint32(len(data)))
+	binary.BigEndian.PutUint32(out, uint32(len(data))) //nolint:gosec // G115: the format has 32 bits for the length of data in memory.
 	copy(out[4:], data)
 
 	return out

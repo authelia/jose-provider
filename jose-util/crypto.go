@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+// Command jose-util encrypts, decrypts, signs, verifies and expands JOSE messages, and generates keys for them.
 package main
 
 import (
@@ -69,7 +70,7 @@ func encrypt(args []string) error {
 	encryptEncFlag := fs.String("enc", "", "Content encryption algorithm (e.g. A128GCM)")
 	encryptFullFlag := fs.Bool("full", false, "Use JSON Serialization format (instead of compact)")
 	registerCommon(fs)
-	err := fs.Parse(args)
+	_ = fs.Parse(args)
 
 	bytes, err := keyBytes()
 	if err != nil {
@@ -115,7 +116,7 @@ func encrypt(args []string) error {
 func decrypt(args []string) error {
 	fs := flag.NewFlagSet("decrypt", flag.ExitOnError)
 	registerCommon(fs)
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	bytes, err := keyBytes()
 	if err != nil {
@@ -150,7 +151,7 @@ func sign(args []string) error {
 	signAlgFlag := fs.String("alg", "", "Signature algorithm (e.g. RS256)")
 	signFullFlag := fs.Bool("full", false, "Use JSON Serialization format (instead of compact)")
 	registerCommon(fs)
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	bytes, err := keyBytes()
 	if err != nil {
@@ -195,7 +196,7 @@ func sign(args []string) error {
 func verify(args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
 	registerCommon(fs)
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	bytes, err := keyBytes()
 	if err != nil {

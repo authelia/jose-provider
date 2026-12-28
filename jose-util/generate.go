@@ -21,7 +21,7 @@ func generate(args []string) error {
 	generateAlgFlag := fs.String("alg", "", "Desired key pair algorithm (alg header)")
 	generateKeySizeFlag := fs.Int("size", 0, "Key size in bits (e.g. 2048 if generating an RSA key)")
 	generateKeyIdentFlag := fs.String("kid", "", "Optional Key ID (kid header, generate random kid if not set)")
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	var (
 		privKey crypto.PrivateKey

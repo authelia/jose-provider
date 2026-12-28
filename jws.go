@@ -449,6 +449,7 @@ type ErrUnexpectedSignatureAlgorithm struct {
 	expected []SignatureAlgorithm
 }
 
+// Error implements the error interface.
 func (e *ErrUnexpectedSignatureAlgorithm) Error() string {
 	return fmt.Sprintf("unexpected signature algorithm %q; expected %q", e.Got, e.expected)
 }
@@ -461,7 +462,7 @@ func newErrUnexpectedSignatureAlgorithm(got SignatureAlgorithm, expected []Signa
 }
 
 // sanitized produces a cleaned-up JWS object from the raw JSON.
-func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgorithm, limits Limits) (*JSONWebSignature, error) {
+func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgorithm, limits Limits) (*JSONWebSignature, error) { //nolint:gocyclo // The checks are easier to audit together.
 	if len(signatureAlgorithms) == 0 {
 		return nil, errors.New("go-jose/go-jose: no signature algorithms specified")
 	}
@@ -687,7 +688,7 @@ func hasCompactPayloadWhitespace(payload string, b64 bool) bool {
 }
 
 // parseSignedCompact parses a message in compact format.
-func parseSignedCompact(
+func parseSignedCompact( //nolint:gocyclo // The checks are easier to audit together.
 	input string,
 	payload []byte,
 	signatureAlgorithms []SignatureAlgorithm,

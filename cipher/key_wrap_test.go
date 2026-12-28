@@ -23,7 +23,7 @@ func TestKeyUnwrapShort(t *testing.T) {
 	assert.EqualError(t, err, want)
 
 	input := []byte{}
-	_, err = KeyUnwrap(block0, []byte{})
+	_, err = KeyUnwrap(block0, input)
 	assert.EqualError(t, err, want)
 
 	for n := 0; n < 16; n++ {

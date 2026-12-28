@@ -31,10 +31,10 @@ type Signer interface {
 // SigningKey represents an algorithm/key used to sign a message.
 //
 // Key must have one of these types:
-//   - ed25519.PrivateKey
-//   - *mldsa.PrivateKey (requires Go 1.27 or later)
-//   - *ecdsa.PrivateKey
-//   - *rsa.PrivateKey
+//   - [ed25519.PrivateKey]
+//   - *[mldsa.PrivateKey] (requires Go 1.27 or later)
+//   - *[ecdsa.PrivateKey]
+//   - *[rsa.PrivateKey]
 //   - *JSONWebKey
 //   - JSONWebKey
 //   - []byte (an HMAC key)
@@ -465,7 +465,7 @@ func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey, limits Limits) 
 		publicKey.Key = recipientPubKey.Key
 
 		if publicKey.KeyOps != nil {
-			publicKey.KeyOps = []string{"verify"}
+			publicKey.KeyOps = []string{keyOpVerify}
 		}
 
 		recipient.publicKey = staticPublicKey(&publicKey)
@@ -476,7 +476,7 @@ func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey, limits Limits) 
 	return recipient, nil
 }
 
-func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
+func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) { //nolint:gocyclo // The steps are easier to audit together.
 	obj := &JSONWebSignature{limits: ctx.limits}
 	obj.payload = payload
 	obj.Signatures = make([]Signature, len(ctx.recipients))
@@ -621,10 +621,10 @@ func (ctx *genericSigner) Options() SignerOptions {
 // key the "kid" and "alg" admit and report only whether one of them worked.
 //
 // The verificationKey argument must have one of these types:
-//   - ed25519.PublicKey
-//   - *mldsa.PublicKey (requires Go 1.27 or later)
-//   - *ecdsa.PublicKey
-//   - *rsa.PublicKey
+//   - [ed25519.PublicKey]
+//   - *[mldsa.PublicKey] (requires Go 1.27 or later)
+//   - *[ecdsa.PublicKey]
+//   - *[rsa.PublicKey]
 //   - *JSONWebKey
 //   - JSONWebKey
 //   - *JSONWebKeySet

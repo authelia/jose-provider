@@ -80,7 +80,7 @@ func (s *cryptoSigner) Algs() []jose.SignatureAlgorithm {
 	}
 }
 
-func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) ([]byte, error) {
+func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) ([]byte, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	if !slices.Contains(s.Algs(), alg) {
 		return nil, jose.ErrUnsupportedAlgorithm
 	}

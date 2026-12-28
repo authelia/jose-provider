@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+// Package generator generates and loads the keys which jose-util uses.
 package generator
 
 import "io"
@@ -15,6 +16,7 @@ type Base64Reader struct {
 	In io.Reader
 }
 
+// Read implements [io.Reader].
 func (r Base64Reader) Read(p []byte) (n int, err error) {
 	n, err = r.In.Read(p)
 
@@ -29,7 +31,6 @@ func (r Base64Reader) Read(p []byte) (n int, err error) {
 		// Strip =.
 		case 0x3D:
 			n = i
-			break
 		default:
 		}
 	}
