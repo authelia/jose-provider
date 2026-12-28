@@ -15,7 +15,6 @@ precedence = "closest"
 [[annotations]]
 path = [
 	".github/assets/**",
-	".github/logo.svg",
 	".renovaterc",
 	"**/go.sum",
 	"**/testdata/**",

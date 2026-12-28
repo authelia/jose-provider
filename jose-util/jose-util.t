@@ -1,4 +1,4 @@
-This is a cram test file.  See the travis file for how this is used in testing. 
+This is a cram test file. The go workflow runs it with cram.
 For example, `go build && PATH=$PWD:$PATH cram -v jose-util.t`
 
 Set up static test keys.
