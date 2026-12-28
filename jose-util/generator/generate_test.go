@@ -59,7 +59,7 @@ func TestLoadX25519Keys(t *testing.T) {
 }
 
 func TestNewKeyRSABounds(t *testing.T) {
-	for _, bits := range []int{2047, jose.MaxRSAModulusBits + 1} {
+	for _, bits := range []int{2047, jose.DefaultMaxRSAModulusBits + 1} {
 		_, _, err := NewSigningKey(jose.RS256, bits)
 		assert.ErrorContains(t, err, "invalid key size")
 

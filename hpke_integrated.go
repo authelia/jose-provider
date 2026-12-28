@@ -98,6 +98,7 @@ type integratedEncrypter struct {
 	keyID          string
 	compressionAlg CompressionAlgorithm
 	extraHeaders   map[HeaderKey]any
+	limits         Limits
 }
 
 func newIntegratedEncrypter(enc ContentEncryption, recipient Recipient, opts *EncrypterOptions) (Encrypter, error) {
@@ -132,6 +133,7 @@ func newIntegratedEncrypter(enc ContentEncryption, recipient Recipient, opts *En
 	if opts != nil {
 		encrypter.compressionAlg = opts.Compression
 		encrypter.extraHeaders = opts.ExtraHeaders
+		encrypter.limits = opts.Limits
 
 		if err = encrypter.checkExtraHeaders(); err != nil {
 			return nil, err
@@ -160,6 +162,7 @@ func (ctx *integratedEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSO
 	obj := &JSONWebEncryption{
 		protected:  &rawHeader{},
 		recipients: make([]recipientInfo, 1),
+		limits:     ctx.limits,
 	}
 
 	// RFC 7516 Section 5.1 treats an empty JWE AAD value as an absent one.
@@ -205,6 +208,7 @@ func (ctx *integratedEncrypter) Options() EncrypterOptions {
 	return EncrypterOptions{
 		Compression:  ctx.compressionAlg,
 		ExtraHeaders: ctx.extraHeaders,
+		Limits:       ctx.limits,
 	}
 }
 

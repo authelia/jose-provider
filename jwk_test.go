@@ -82,10 +82,10 @@ func TestCurveSize(t *testing.T) {
 }
 
 func TestRoundtripRsaPrivate(t *testing.T) {
-	jwk, err := fromRsaPrivateKey(rsaTestKey)
+	jwk, err := fromRsaPrivateKey(rsaTestKey, Limits{})
 	assert.NoError(t, err, "problem constructing JWK from rsa key")
 
-	rsa2, err := jwk.rsaPrivateKey()
+	rsa2, err := jwk.rsaPrivateKey(Limits{})
 	assert.NoError(t, err, "problem converting RSA private -> JWK")
 
 	assert.Equal(t, 0, rsa2.N.Cmp(rsaTestKey.N), "RSA private N mismatch")
@@ -101,10 +101,10 @@ func TestRoundtripRsaPrivatePrecomputed(t *testing.T) {
 	localKey := &(*rsaTestKey)
 	localKey.Precompute()
 
-	jwk, err := fromRsaPrivateKey(localKey)
+	jwk, err := fromRsaPrivateKey(localKey, Limits{})
 	assert.NoError(t, err, "problem constructing JWK from rsa key")
 
-	rsa2, err := jwk.rsaPrivateKey()
+	rsa2, err := jwk.rsaPrivateKey(Limits{})
 	assert.NoError(t, err, "problem converting RSA private -> JWK")
 
 	assert.NotNil(t, rsa2.Precomputed.Dp, "RSA private Dp nil")
@@ -126,7 +126,7 @@ func TestRsaPrivateInsufficientPrimes(t *testing.T) {
 		Primes: []*big.Int{rsaTestKey.Primes[0]},
 	}
 
-	_, err := fromRsaPrivateKey(&brokenRsaPrivateKey)
+	_, err := fromRsaPrivateKey(&brokenRsaPrivateKey, Limits{})
 	assert.Same(t, ErrUnsupportedKeyType, err, "expected unsupported key type error, got err=%v", err)
 }
 
@@ -144,7 +144,7 @@ func TestRsaPrivateExcessPrimes(t *testing.T) {
 		},
 	}
 
-	_, err := fromRsaPrivateKey(&brokenRsaPrivateKey)
+	_, err := fromRsaPrivateKey(&brokenRsaPrivateKey, Limits{})
 	assert.Same(t, ErrUnsupportedKeyType, err, "expected unsupported key type error, got err=%v", err)
 }
 
@@ -782,7 +782,7 @@ func TestParseCertificateChainRequiresCanonicalBase64(t *testing.T) {
 
 	encoded := base64.StdEncoding.EncodeToString(der)
 
-	_, err := parseCertificateChain([]string{encoded})
+	_, err := parseCertificateChain([]string{encoded}, Limits{})
 	require.NoError(t, err)
 
 	last := strings.TrimRight(encoded, "=")
@@ -809,7 +809,7 @@ func TestParseCertificateChainRequiresCanonicalBase64(t *testing.T) {
 
 	for name, value := range testCases {
 		t.Run(name, func(t *testing.T) {
-			_, err := parseCertificateChain([]string{value})
+			_, err := parseCertificateChain([]string{value}, Limits{})
 			assert.Error(t, err, "parseCertificateChain accepted a non-canonical encoding")
 		})
 	}
@@ -2150,7 +2150,7 @@ func TestJWKUnsupportedCurveIsMatchable(t *testing.T) {
 
 // A consumer of a JWK Set needs to tell a key it cannot use, which RFC 7517 Section 5 says to skip, from a broken one.
 func TestJWKUnsupportedIsDistinctFromMalformed(t *testing.T) {
-	v := new(big.Int).Lsh(big.NewInt(1), uint(MaxRSAModulusBits))
+	v := new(big.Int).Lsh(big.NewInt(1), uint(DefaultMaxRSAModulusBits))
 	largeN := base64.RawURLEncoding.EncodeToString(v.SetBit(v, 0, 1).Bytes())
 
 	const private = "JWK contains private parameters"
@@ -2202,7 +2202,7 @@ func TestJWKUnsupportedIsDistinctFromMalformed(t *testing.T) {
 
 				var jwk JSONWebKey
 
-				err := jwk.unmarshalJSON([]byte(tc.raw), allowPrivate)
+				err := jwk.unmarshalJSON([]byte(tc.raw), allowPrivate, Limits{})
 				require.ErrorContains(t, err, want, "allowPrivate=%t", allowPrivate)
 				assert.Equal(t, unsupported, errors.Is(err, ErrUnsupportedKeyType), "allowPrivate=%t: %v", allowPrivate, err)
 				assert.Nil(t, jwk.Key)
@@ -2219,7 +2219,7 @@ func TestJWKPrivateKeyRejectedWhenNotAllowed(t *testing.T) {
 
 			var jwk JSONWebKey
 
-			err = jwk.unmarshalJSON(raw, false)
+			err = jwk.unmarshalJSON(raw, false, Limits{})
 			require.ErrorContains(t, err, "JWK contains private parameters")
 			assert.NotErrorIs(t, err, ErrUnsupportedKeyType)
 			assert.Nil(t, jwk.Key)
@@ -2502,12 +2502,12 @@ func TestDSizeUsesTheGroupOrder(t *testing.T) {
 }
 
 func TestParseCertificateChainIsBounded(t *testing.T) {
-	oversized := make([]string, MaxCertificateChainDepth+1)
+	oversized := make([]string, DefaultMaxCertificateChainDepth+1)
 	for i := range oversized {
 		oversized[i] = "Zm9v"
 	}
 
-	_, err := parseCertificateChain(oversized)
+	_, err := parseCertificateChain(oversized, Limits{})
 	assert.ErrorContains(t, err, "too many certificates", "got %v, want the chain length to be what was rejected", err)
 
 	chain, err := json.Marshal(oversized)
@@ -2662,26 +2662,18 @@ func TestJWKMethodsRejectMalformedInMemoryKeys(t *testing.T) {
 }
 
 func TestRSAMarshalRespectsMaxRSAModulusBits(t *testing.T) {
-	defer func(old int) { MaxRSAModulusBits = old }(MaxRSAModulusBits)
-
-	MaxRSAModulusBits = rsaTestKey.N.BitLen() - 1
+	bits := rsaTestKey.N.BitLen()
 
 	for _, key := range []any{rsaTestKey, &rsaTestKey.PublicKey} {
-		_, err := (JSONWebKey{Key: key}).MarshalJSON()
-		assert.ErrorContains(t, err, "modulus too large", "MarshalJSON(%T) error = %v, want modulus too large", key, err)
-	}
+		_, err := MarshalJSONWebKey(JSONWebKey{Key: key}, WithLimits(Limits{MinRSAModulusBits: 1024, MaxRSAModulusBits: bits - 1}))
+		assert.ErrorContains(t, err, "modulus too large", "MarshalJSONWebKey(%T) error = %v, want modulus too large", key, err)
 
-	MaxRSAModulusBits = rsaTestKey.N.BitLen()
-
-	for _, key := range []any{rsaTestKey, &rsaTestKey.PublicKey} {
-		_, err := (JSONWebKey{Key: key}).MarshalJSON()
-		assert.NoError(t, err, "MarshalJSON(%T) error = %v, want nil", key, err)
+		_, err = MarshalJSONWebKey(JSONWebKey{Key: key}, WithLimits(Limits{MaxRSAModulusBits: bits}))
+		assert.NoError(t, err, "MarshalJSONWebKey(%T) error = %v, want nil", key, err)
 	}
 }
 
 func TestRsaKeyChecks(t *testing.T) {
-	defer func(old int) { MaxRSAModulusBits = old }(MaxRSAModulusBits)
-
 	// oddOfBits returns an odd integer of exactly the given bit length.
 	oddOfBits := func(bits int) *byteBuffer {
 		n := new(big.Int).Lsh(big.NewInt(1), uint(bits-1))
@@ -2691,29 +2683,29 @@ func TestRsaKeyChecks(t *testing.T) {
 	testCases := []struct {
 		name    string
 		public  bool                 // parse as a public key (n and e only)
-		limit   int                  // override for MaxRSAModulusBits, 0 for default
+		limit   int                  // Limits.MaxRSAModulusBits
 		mutate  func(*rawJSONWebKey) // applied to a valid JWK of rsaTestKey
 		wantErr string               // substring of the expected error, empty for success
 	}{
 		{
 			name:   "public key, modulus one under limit",
 			public: true,
-			mutate: func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(MaxRSAModulusBits - 1) },
+			mutate: func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(DefaultMaxRSAModulusBits - 1) },
 		},
 		{
 			name:   "public key, modulus at limit",
 			public: true,
-			mutate: func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(MaxRSAModulusBits) },
+			mutate: func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(DefaultMaxRSAModulusBits) },
 		},
 		{
 			name:    "public key, modulus over limit",
 			public:  true,
-			mutate:  func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(MaxRSAModulusBits + 1) },
+			mutate:  func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(DefaultMaxRSAModulusBits + 1) },
 			wantErr: "modulus too large",
 		},
 		{
 			name:    "private key, modulus over limit",
-			mutate:  func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(MaxRSAModulusBits + 1) },
+			mutate:  func(jwk *rawJSONWebKey) { jwk.N = oddOfBits(DefaultMaxRSAModulusBits + 1) },
 			wantErr: "modulus too large",
 		},
 		{
@@ -2767,20 +2759,21 @@ func TestRsaKeyChecks(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			MaxRSAModulusBits = 8192
-			jwk, err := fromRsaPrivateKey(rsaTestKey)
+			limits := Limits{MaxRSAModulusBits: tc.limit}
+			if tc.limit != 0 {
+				limits.MinRSAModulusBits = 1024
+			}
+
+			jwk, err := fromRsaPrivateKey(rsaTestKey, Limits{})
 			require.NoError(t, err)
 			if tc.mutate != nil {
 				tc.mutate(jwk)
 			}
-			if tc.limit != 0 {
-				MaxRSAModulusBits = tc.limit
-			}
 
 			if tc.public {
-				_, err = rawJSONWebKey{N: jwk.N, E: jwk.E}.rsaPublicKey()
+				_, err = rawJSONWebKey{N: jwk.N, E: jwk.E}.rsaPublicKey(limits)
 			} else {
-				_, err = jwk.rsaPrivateKey()
+				_, err = jwk.rsaPrivateKey(limits)
 			}
 
 			if tc.wantErr == "" {
@@ -2870,12 +2863,12 @@ func TestRSAPrivateKeyAppliesPublicKeyChecks(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			jwk, err := fromRsaPrivateKey(rsaTestKey)
+			jwk, err := fromRsaPrivateKey(rsaTestKey, Limits{})
 			require.NoError(t, err)
 
 			tc.mutate(jwk)
 
-			_, err = jwk.rsaPrivateKey()
+			_, err = jwk.rsaPrivateKey(Limits{})
 			assert.ErrorContains(t, err, tc.wantErr, "expected error containing %q, got", tc.wantErr)
 		})
 	}

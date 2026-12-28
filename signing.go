@@ -71,6 +71,10 @@ type SignerOptions struct {
 	//
 	// [json.Marshal]: https://pkg.go.dev/encoding/json#Marshal
 	ExtraHeaders map[HeaderKey]any
+
+	// Limits bounds the signing keys and the number of signatures. The zero
+	// value is the default limits.
+	Limits Limits
 }
 
 // WithHeader adds an arbitrary value to the ExtraHeaders map, initializing it
@@ -162,20 +166,20 @@ func checkExtraB64Critical(extra map[HeaderKey]any) error {
 	return ErrB64NotCritical
 }
 
-func checkExtraJWK(extra map[HeaderKey]any) error {
+func checkExtraJWK(extra map[HeaderKey]any, limits Limits) error {
 	v, ok := extra[headerJWK]
 	if !ok {
 		return nil
 	}
 
-	raw, err := json.Marshal(v)
+	raw, err := marshalHeaderValue(v, limits)
 	if err != nil {
 		return fmt.Errorf("go-jose/go-jose: invalid jwk header parameter: %w", err)
 	}
 
 	var jwk JSONWebKey
 
-	if err = json.Unmarshal(raw, &jwk); err != nil {
+	if err = jwk.unmarshalJSON(raw, true, limits); err != nil {
 		return fmt.Errorf("go-jose/go-jose: invalid jwk header parameter: %w", err)
 	}
 
@@ -207,7 +211,7 @@ func (ctx *genericSigner) checkExtraHeaders() error {
 		return err
 	}
 
-	return checkExtraJWK(ctx.extraHeaders)
+	return checkExtraJWK(ctx.extraHeaders, ctx.limits)
 }
 
 var jwsRegisteredHeaders = map[HeaderKey]struct{}{
@@ -278,6 +282,7 @@ type genericSigner struct {
 	nonceSource  NonceSource
 	embedJWK     bool
 	extraHeaders map[HeaderKey]any
+	limits       Limits
 }
 
 type recipientSigInfo struct {
@@ -312,11 +317,15 @@ func NewSigner(sig SigningKey, opts *SignerOptions) (Signer, error) {
 
 // NewMultiSigner creates a signer for multiple recipients
 func NewMultiSigner(sigs []SigningKey, opts *SignerOptions) (Signer, error) {
-	if len(sigs) > MaxSignatures {
-		return nil, fmt.Errorf("go-jose/go-jose: too many signatures in JWS; maximum is %d", MaxSignatures)
+	signer := &genericSigner{recipients: []recipientSigInfo{}}
+
+	if opts != nil {
+		signer.limits = opts.Limits
 	}
 
-	signer := &genericSigner{recipients: []recipientSigInfo{}}
+	if err := signer.limits.checkSignatures(len(sigs)); err != nil {
+		return nil, err
+	}
 
 	if opts != nil {
 		signer.nonceSource = opts.NonceSource
@@ -339,7 +348,7 @@ func NewMultiSigner(sigs []SigningKey, opts *SignerOptions) (Signer, error) {
 }
 
 // newVerifier creates a verifier based on the key type
-func newVerifier(verificationKey any) (payloadVerifier, error) {
+func newVerifier(verificationKey any, limits Limits) (payloadVerifier, error) {
 	switch verificationKey := verificationKey.(type) {
 	case ed25519.PublicKey:
 		if len(verificationKey) == 0 {
@@ -356,6 +365,7 @@ func newVerifier(verificationKey any) (payloadVerifier, error) {
 
 		return &rsaEncrypterVerifier{
 			publicKey: verificationKey,
+			limits:    limits,
 		}, nil
 	case *ecdsa.PublicKey:
 		if verificationKey == nil {
@@ -370,13 +380,13 @@ func newVerifier(verificationKey any) (payloadVerifier, error) {
 			key: verificationKey,
 		}, nil
 	case JSONWebKey:
-		return newVerifier(verificationKey.Key)
+		return newVerifier(verificationKey.Key, limits)
 	case *JSONWebKey:
 		if verificationKey == nil {
 			return nil, errInvalidVerificationKey
 		}
 
-		return newVerifier(verificationKey.Key)
+		return newVerifier(verificationKey.Key, limits)
 	case OpaqueVerifier:
 		return &opaqueVerifier{verifier: verificationKey}, nil
 	default:
@@ -388,7 +398,7 @@ func newVerifier(verificationKey any) (payloadVerifier, error) {
 }
 
 func (ctx *genericSigner) addRecipient(alg SignatureAlgorithm, signingKey any) error {
-	recipient, err := makeJWSRecipient(alg, signingKey)
+	recipient, err := makeJWSRecipient(alg, signingKey, ctx.limits)
 	if err != nil {
 		return err
 	}
@@ -397,26 +407,26 @@ func (ctx *genericSigner) addRecipient(alg SignatureAlgorithm, signingKey any) e
 	return nil
 }
 
-func makeJWSRecipient(alg SignatureAlgorithm, signingKey any) (recipientSigInfo, error) {
+func makeJWSRecipient(alg SignatureAlgorithm, signingKey any, limits Limits) (recipientSigInfo, error) {
 	switch signingKey := signingKey.(type) {
 	case ed25519.PrivateKey:
 		return newEd25519Signer(alg, signingKey)
 	case *rsa.PrivateKey:
-		return newRSASigner(alg, signingKey)
+		return newRSASigner(alg, signingKey, limits)
 	case *ecdsa.PrivateKey:
 		return newECDSASigner(alg, signingKey)
 	case []byte:
 		return newSymmetricSigner(alg, signingKey)
 	case JSONWebKey:
-		return newJWKSigner(alg, signingKey)
+		return newJWKSigner(alg, signingKey, limits)
 	case *JSONWebKey:
 		if signingKey == nil {
 			return recipientSigInfo{}, ErrUnsupportedKeyType
 		}
 
-		return newJWKSigner(alg, *signingKey)
+		return newJWKSigner(alg, *signingKey, limits)
 	case OpaqueSigner:
-		return newOpaqueSigner(alg, signingKey)
+		return newOpaqueSigner(alg, signingKey, limits)
 	default:
 		if recipient, ok, err := mldsaSigner(alg, signingKey); ok {
 			return recipient, err
@@ -425,12 +435,12 @@ func makeJWSRecipient(alg SignatureAlgorithm, signingKey any) (recipientSigInfo,
 	}
 }
 
-func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey) (recipientSigInfo, error) {
+func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey, limits Limits) (recipientSigInfo, error) {
 	if err := checkSuitableJWK(signingKey, jwkUseSignature, string(alg), "", jwkOpsSign); err != nil {
 		return recipientSigInfo{}, err
 	}
 
-	recipient, err := makeJWSRecipient(alg, signingKey.Key)
+	recipient, err := makeJWSRecipient(alg, signingKey.Key, limits)
 	if err != nil {
 		return recipientSigInfo{}, err
 	}
@@ -458,7 +468,7 @@ func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey) (recipientSigIn
 }
 
 func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
-	obj := &JSONWebSignature{}
+	obj := &JSONWebSignature{limits: ctx.limits}
 	obj.payload = payload
 	obj.Signatures = make([]Signature, len(ctx.recipients))
 
@@ -484,10 +494,11 @@ func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
 				// MarshalJSON can fail for a semantically inconsistent key (an AKP
 				// key whose Algorithm contradicts its parameter set). Surface that
 				// as its own error rather than one wrapped by marshalling the header below.
-				if _, err := recipientPubKey.MarshalJSON(); err != nil {
+				rawKey, err := marshalHeaderValue(recipientPubKey, ctx.limits)
+				if err != nil {
 					return nil, err
 				}
-				protected[headerJWK] = recipientPubKey
+				protected[headerJWK] = rawKey
 			} else {
 				keyID := recipientPubKey.KeyID
 				if keyID != "" {
@@ -513,6 +524,15 @@ func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
 		}
 
 		for k, v := range ctx.extraHeaders {
+			if k == headerJWK {
+				rawKey, err := marshalHeaderValue(v, ctx.limits)
+				if err != nil {
+					return nil, err
+				}
+
+				v = rawKey
+			}
+
 			protected[k] = v
 		}
 
@@ -550,11 +570,11 @@ func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
 			return nil, err
 		}
 
-		if signatureInfo.Header, err = signatureInfo.protected.sanitized(); err != nil {
+		if signatureInfo.Header, err = signatureInfo.protected.sanitized(ctx.limits); err != nil {
 			return nil, err
 		}
 
-		if signatureInfo.Protected, err = signatureInfo.protected.sanitized(); err != nil {
+		if signatureInfo.Protected, err = signatureInfo.protected.sanitized(ctx.limits); err != nil {
 			return nil, err
 		}
 
@@ -569,6 +589,7 @@ func (ctx *genericSigner) Options() SignerOptions {
 		NonceSource:  ctx.nonceSource,
 		EmbedJWK:     ctx.embedJWK,
 		ExtraHeaders: ctx.extraHeaders,
+		Limits:       ctx.limits,
 	}
 }
 
@@ -674,7 +695,7 @@ func (obj JSONWebSignature) DetachedVerify(payload []byte, verificationKey any) 
 	// A JWK Set may hold several keys under one "kid", so each candidate is tried before the signature is
 	// rejected. Which candidate failed is not reported: that would disclose how the set was searched.
 	for _, key := range keys {
-		verifier, err := newVerifier(key)
+		verifier, err := newVerifier(key, obj.limits)
 		if err != nil {
 			if errKey == nil {
 				errKey = err
@@ -764,7 +785,7 @@ func (obj JSONWebSignature) DetachedVerifyMulti(payload []byte, verificationKey 
 
 		// One "kid" may name several keys in a set, so every candidate is tried before moving on.
 		for _, key := range keys {
-			verifier, err := newVerifier(key)
+			verifier, err := newVerifier(key, obj.limits)
 			if err != nil {
 				continue
 			}

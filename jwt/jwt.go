@@ -26,6 +26,7 @@ type NestedJSONWebToken struct {
 	Headers []jose.Header
 	// Used when parsing and decrypting an input
 	allowedSignatureAlgorithms []jose.SignatureAlgorithm
+	opts                       []jose.Option
 }
 
 // Claims deserializes a JSONWebToken into dest using the provided key.
@@ -73,7 +74,7 @@ func (t *NestedJSONWebToken) Decrypt(decryptionKey any) (*JSONWebToken, error) {
 		return nil, err
 	}
 
-	sig, err := ParseSigned(string(b), t.allowedSignatureAlgorithms)
+	sig, err := ParseSigned(string(b), t.allowedSignatureAlgorithms, t.opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -87,8 +88,10 @@ func (t *NestedJSONWebToken) Decrypt(decryptionKey any) (*JSONWebToken, error) {
 //
 // The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
 // It must be non-empty. Non-matching algorithms cause a parse error.
-func ParseSigned(s string, signatureAlgorithms []jose.SignatureAlgorithm) (*JSONWebToken, error) {
-	sig, err := jose.ParseSignedCompact(s, signatureAlgorithms)
+//
+// The opts can be used to change the [jose.Limits] of the token, which also apply to the key given to [JSONWebToken.Claims].
+func ParseSigned(s string, signatureAlgorithms []jose.SignatureAlgorithm, opts ...jose.Option) (*JSONWebToken, error) {
+	sig, err := jose.ParseSignedCompact(s, signatureAlgorithms, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -153,12 +156,13 @@ func parseEncryptedCompact(
 	s string,
 	keyAlgorithms []jose.KeyAlgorithm,
 	contentEncryption []jose.ContentEncryption,
+	opts ...jose.Option,
 ) (*jose.JSONWebEncryption, error) {
 	err := validateKeyEncryptionAlgorithm(keyAlgorithms)
 	if err != nil {
 		return nil, err
 	}
-	enc, err := jose.ParseEncryptedCompact(s, keyAlgorithms, contentEncryption)
+	enc, err := jose.ParseEncryptedCompact(s, keyAlgorithms, contentEncryption, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -169,11 +173,14 @@ func parseEncryptedCompact(
 //
 // The keyAlgorithms and contentEncryption parameters contain the allowable algorithms in the "alg" and "enc"
 // header parameters respectively. They must be non-empty. Non-matching algorithms cause a parse error.
+//
+// The opts can be used to change the [jose.Limits] of the token, which also apply to the key given to [JSONWebToken.Claims].
 func ParseEncrypted(s string,
 	keyAlgorithms []jose.KeyAlgorithm,
 	contentEncryption []jose.ContentEncryption,
+	opts ...jose.Option,
 ) (*JSONWebToken, error) {
-	enc, err := parseEncryptedCompact(s, keyAlgorithms, contentEncryption)
+	enc, err := parseEncryptedCompact(s, keyAlgorithms, contentEncryption, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -191,12 +198,16 @@ func ParseEncrypted(s string,
 // JWS is only parsed once decrypted, so a non-matching signature algorithm causes an error from
 // [NestedJSONWebToken.Decrypt]. Unlike ParseEncrypted, asymmetric and password-based key management algorithms are
 // accepted, as the inner JWS rather than the encryption authenticates the sender.
+//
+// The opts can be used to change the [jose.Limits] of the token. They apply to both the JWE and the JWS within it, and to
+// the keys given to [NestedJSONWebToken.Decrypt] and [JSONWebToken.Claims].
 func ParseSignedAndEncrypted(s string,
 	encryptionKeyAlgorithms []jose.KeyAlgorithm,
 	contentEncryption []jose.ContentEncryption,
 	signatureAlgorithms []jose.SignatureAlgorithm,
+	opts ...jose.Option,
 ) (*NestedJSONWebToken, error) {
-	enc, err := jose.ParseEncryptedCompact(s, encryptionKeyAlgorithms, contentEncryption)
+	enc, err := jose.ParseEncryptedCompact(s, encryptionKeyAlgorithms, contentEncryption, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +218,7 @@ func ParseSignedAndEncrypted(s string,
 
 	return &NestedJSONWebToken{
 		allowedSignatureAlgorithms: signatureAlgorithms,
+		opts:                       opts,
 		enc:                        enc,
 		Headers:                    []jose.Header{enc.Header},
 	}, nil

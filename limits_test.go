@@ -25,33 +25,48 @@ import (
 	"authelia.com/provider/jose/internal/json"
 )
 
-func setLimit(t *testing.T, limit *int, value int) {
-	t.Helper()
-
-	old := *limit
-	*limit = value
-
-	t.Cleanup(func() { *limit = old })
+func TestDefaultLimits(t *testing.T) {
+	for name, limits := range map[string]Limits{
+		"Zero":     {},
+		"Negative": {-1, -1, -1, -1, -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, 2048, limits.minRSAModulusBits())
+			assert.Equal(t, 8192, limits.maxRSAModulusBits())
+			assert.Equal(t, 10, limits.maxCertificateChainDepth())
+			assert.Equal(t, 32, limits.maxSignatures())
+			assert.Equal(t, 32, limits.maxRecipients())
+		})
+	}
 }
 
-func TestDefaultLimits(t *testing.T) {
-	assert.Equal(t, 2048, MinRSAModulusBits)
-	assert.Equal(t, 8192, MaxRSAModulusBits)
-	assert.Equal(t, 10, MaxCertificateChainDepth)
+func TestWithLimits(t *testing.T) {
+	assert.Equal(t, Limits{}, limitsFrom(nil))
+	assert.Equal(t, Limits{}, limitsFrom([]Option{nil}))
+	assert.Equal(t, Limits{MaxSignatures: 2}, limitsFrom([]Option{WithLimits(Limits{MaxRecipients: 1}), WithLimits(Limits{MaxSignatures: 2})}))
+}
+
+func exactRSA(bits int) Limits {
+	return Limits{MinRSAModulusBits: bits, MaxRSAModulusBits: bits}
 }
 
 func TestRSAModulusBounds(t *testing.T) {
 	payload, cek := []byte("payload"), make([]byte, 32)
 	bits := rsaTestKey.N.BitLen()
 
-	signer := &rsaDecrypterSigner{privateKey: rsaTestKey}
-	verifier := &rsaEncrypterVerifier{publicKey: &rsaTestKey.PublicKey}
 	public, private := JSONWebKey{Key: &rsaTestKey.PublicKey}, JSONWebKey{Key: rsaTestKey}
 
-	sig, err := signer.signPayload(payload, RS256)
+	signer, err := NewSigner(SigningKey{Algorithm: RS256, Key: rsaTestKey}, &SignerOptions{EmbedJWK: true})
+	require.NoError(t, err)
+	signed, err := signer.Sign(payload)
+	require.NoError(t, err)
+	jws, err := signed.CompactSerialize()
 	require.NoError(t, err)
 
-	jek, err := verifier.encrypt(cek, RSA_OAEP_256)
+	sig, err := (rsaDecrypterSigner{privateKey: rsaTestKey}).signPayload(payload, RS256)
+	require.NoError(t, err)
+
+	jek, err := (rsaEncrypterVerifier{publicKey: &rsaTestKey.PublicKey}).encrypt(cek, RSA_OAEP_256)
 	require.NoError(t, err)
 
 	rawPublic, err := public.MarshalJSON()
@@ -77,79 +92,216 @@ func TestRSAModulusBounds(t *testing.T) {
 	mixedOpts := x509.VerifyOptions{Roots: x509.NewCertPool()}
 	mixedOpts.Roots.AddCert(mixed[1])
 
-	operations := map[string]func() error{
-		"NewSigner": func() error {
-			_, err := NewSigner(SigningKey{Algorithm: RS256, Key: rsaTestKey}, nil)
+	operations := map[string]func(limits Limits) error{
+		"NewSigner": func(limits Limits) error {
+			_, err := NewSigner(SigningKey{Algorithm: RS256, Key: rsaTestKey}, &SignerOptions{Limits: limits})
 			return err
 		},
-		"NewEncrypter": func() error {
-			_, err := NewEncrypter(A128GCM, Recipient{Algorithm: RSA_OAEP, Key: &rsaTestKey.PublicKey}, nil)
+		"NewEncrypter": func(limits Limits) error {
+			_, err := NewEncrypter(A128GCM, Recipient{Algorithm: RSA_OAEP, Key: &rsaTestKey.PublicKey}, &EncrypterOptions{Limits: limits})
 			return err
 		},
-		"Sign":    func() error { _, err := signer.signPayload(payload, RS256); return err },
-		"Verify":  func() error { return verifier.verifyPayload(payload, sig.Signature, RS256) },
-		"Encrypt": func() error { _, err := verifier.encrypt(cek, RSA_OAEP_256); return err },
-		"Decrypt": func() error {
-			_, err := signer.decrypt(jek, RSA_OAEP_256, randomKeyGenerator{size: len(cek)})
+		"Sign": func(limits Limits) error {
+			_, err := (rsaDecrypterSigner{privateKey: rsaTestKey, limits: limits}).signPayload(payload, RS256)
 			return err
 		},
-		"Opaque":            func() error { return checkOpaquePublicKey(&public, RS256) },
-		"MarshalPublic":     func() error { _, err := public.MarshalJSON(); return err },
-		"MarshalPrivate":    func() error { _, err := private.MarshalJSON(); return err },
-		"UnmarshalPublic":   func() error { return new(JSONWebKey).UnmarshalJSON(rawPublic) },
-		"UnmarshalPrivate":  func() error { return new(JSONWebKey).UnmarshalJSON(rawPrivate) },
-		"ThumbprintPublic":  func() error { _, err := public.Thumbprint(crypto.SHA256); return err },
-		"ThumbprintPrivate": func() error { _, err := private.Thumbprint(crypto.SHA256); return err },
-		"Certificates":      func() error { _, err := Header{certificates: leaf}.Certificates(opts); return err },
-		"CertificatesFromOptions": func() error {
-			_, err := Header{certificates: mixed[:1]}.Certificates(mixedOpts)
+		"Verify": func(limits Limits) error {
+			return (rsaEncrypterVerifier{publicKey: &rsaTestKey.PublicKey, limits: limits}).verifyPayload(payload, sig.Signature, RS256)
+		},
+		"Encrypt": func(limits Limits) error {
+			_, err := (rsaEncrypterVerifier{publicKey: &rsaTestKey.PublicKey, limits: limits}).encrypt(cek, RSA_OAEP_256)
 			return err
 		},
-		"JWKCertificates": func() error {
-			_, err := (JSONWebKey{Key: &ecTestKey256.PublicKey, Certificates: mixed}).MarshalJSON()
+		"Decrypt": func(limits Limits) error {
+			_, err := (rsaDecrypterSigner{privateKey: rsaTestKey, limits: limits}).decrypt(jek, RSA_OAEP_256, randomKeyGenerator{size: len(cek)})
+			return err
+		},
+		"Opaque":        func(limits Limits) error { return checkOpaquePublicKey(&public, RS256, limits) },
+		"MarshalPublic": func(limits Limits) error { _, err := MarshalJSONWebKey(public, WithLimits(limits)); return err },
+		"MarshalPrivate": func(limits Limits) error {
+			_, err := MarshalJSONWebKey(private, WithLimits(limits))
+			return err
+		},
+		"UnmarshalPublic": func(limits Limits) error {
+			_, err := UnmarshalJSONWebKey(rawPublic, WithLimits(limits))
+			return err
+		},
+		"UnmarshalPrivate": func(limits Limits) error {
+			_, err := UnmarshalJSONWebKey(rawPrivate, WithLimits(limits))
+			return err
+		},
+		"ThumbprintPublic": func(limits Limits) error {
+			_, err := public.Thumbprint(crypto.SHA256, WithLimits(limits))
+			return err
+		},
+		"ThumbprintPrivate": func(limits Limits) error {
+			_, err := private.Thumbprint(crypto.SHA256, WithLimits(limits))
+			return err
+		},
+		"EmbeddedJWK": func(limits Limits) error {
+			_, err := ParseSignedCompact(jws, []SignatureAlgorithm{RS256}, WithLimits(limits))
+			return err
+		},
+		"Certificates": func(limits Limits) error {
+			_, err := Header{certificates: leaf, limits: limits}.Certificates(opts)
+			return err
+		},
+		"CertificatesFromOptions": func(limits Limits) error {
+			_, err := Header{certificates: mixed[:1], limits: limits}.Certificates(mixedOpts)
+			return err
+		},
+		"JWKCertificates": func(limits Limits) error {
+			_, err := MarshalJSONWebKey(JSONWebKey{Key: &ecTestKey256.PublicKey, Certificates: mixed}, WithLimits(limits))
 			return err
 		},
 	}
 
 	for name, operation := range operations {
 		t.Run(name, func(t *testing.T) {
-			setLimit(t, &MinRSAModulusBits, bits)
-			setLimit(t, &MaxRSAModulusBits, bits)
-			assert.NoError(t, operation(), "refused a key at both limits")
+			assert.NoError(t, operation(exactRSA(bits)), "refused a key at both limits")
 
-			MinRSAModulusBits, MaxRSAModulusBits = bits+1, bits+1
-			err := operation()
-			assert.ErrorIs(t, err, errRSAModulusTooSmall)
-			assert.ErrorIs(t, err, ErrInvalidKeySize)
-			assert.ErrorIs(t, err, ErrUnsupportedKeyType)
-
-			MinRSAModulusBits, MaxRSAModulusBits = bits-1, bits-1
-			err = operation()
-			assert.ErrorIs(t, err, errRSAModulusTooLarge)
-			assert.ErrorIs(t, err, ErrInvalidKeySize)
-			assert.ErrorIs(t, err, ErrUnsupportedKeyType)
+			for limit, expected := range map[int]error{bits + 1: errRSAModulusTooSmall, bits - 1: errRSAModulusTooLarge} {
+				err := operation(exactRSA(limit))
+				assert.ErrorIs(t, err, expected)
+				assert.ErrorIs(t, err, ErrInvalidKeySize)
+				assert.ErrorIs(t, err, ErrUnsupportedKeyType)
+			}
 		})
 	}
 
 	t.Run("Valid", func(t *testing.T) {
-		setLimit(t, &MinRSAModulusBits, bits)
-		setLimit(t, &MaxRSAModulusBits, bits)
-		assert.True(t, public.Valid())
-		assert.True(t, private.Valid())
-
-		for _, limit := range []int{bits - 1, bits + 1} {
-			MinRSAModulusBits, MaxRSAModulusBits = limit, limit
-			assert.False(t, public.Valid())
-			assert.False(t, private.Valid())
+		for limit, expected := range map[int]bool{bits - 1: false, bits: true, bits + 1: false} {
+			assert.Equal(t, expected, public.Valid(WithLimits(exactRSA(limit))))
+			assert.Equal(t, expected, private.Valid(WithLimits(exactRSA(limit))))
 		}
 	})
 
 	t.Run("JWKSet", func(t *testing.T) {
-		setLimit(t, &MinRSAModulusBits, bits+1)
+		raw := []byte(`{"keys":[` + string(rawPublic) + `]}`)
 
-		set, err := ParseJSONWebKeySet([]byte(`{"keys":[`+string(rawPublic)+`]}`), nil)
+		set, err := ParseJSONWebKeySet(raw, &JSONWebKeySetOptions{Limits: Limits{MinRSAModulusBits: bits + 1}})
 		require.NoError(t, err)
 		assert.Empty(t, set.Keys, "a key which is too small is skipped")
+
+		set, err = ParseJSONWebKeySet(raw, &JSONWebKeySetOptions{})
+		require.NoError(t, err)
+		assert.Len(t, set.Keys, 1)
+	})
+}
+
+// smallRSAKey is refused by the default limits.
+func smallRSAKey(t *testing.T) *rsa.PrivateKey {
+	t.Helper()
+
+	key, err := rsa.GenerateKey(rand.Reader, 1024)
+	require.NoError(t, err)
+
+	return key
+}
+
+// The limits given when a message is created or parsed have to reach everything done with it, and nothing else.
+func TestLimitsStayWithMessage(t *testing.T) {
+	key := smallRSAKey(t)
+	public := JSONWebKey{Key: &key.PublicKey}
+	limits := Limits{MinRSAModulusBits: 1024}
+	payload := []byte("payload")
+
+	t.Run("JWS", func(t *testing.T) {
+		signingKey := SigningKey{Algorithm: RS256, Key: key}
+		algs := []SignatureAlgorithm{RS256}
+
+		_, err := NewSigner(signingKey, nil)
+		require.ErrorIs(t, err, ErrInvalidKeySize)
+
+		for name, opts := range map[string]*SignerOptions{
+			"EmbedJWK": {Limits: limits, EmbedJWK: true},
+			"Value":    (&SignerOptions{Limits: limits}).WithHeader(headerJWK, public),
+			"Pointer":  (&SignerOptions{Limits: limits}).WithHeader(headerJWK, &public),
+		} {
+			t.Run(name, func(t *testing.T) {
+				signer, err := NewSigner(signingKey, opts)
+				require.NoError(t, err)
+				assert.Equal(t, limits, signer.Options().Limits)
+
+				signed, err := signer.Sign(payload)
+				require.NoError(t, err)
+				_, err = signed.Verify(&key.PublicKey)
+				require.NoError(t, err, "a message is verified with the limits it was created with")
+
+				_, err = ParseSigned(signed.FullSerialize(), algs)
+				assert.ErrorIs(t, err, ErrInvalidKeySize)
+
+				parsed, err := ParseSigned(signed.FullSerialize(), algs, WithLimits(limits))
+				require.NoError(t, err)
+				_, err = parsed.Verify(parsed.Signatures[0].Header.JSONWebKey)
+				assert.NoError(t, err)
+				_, _, _, err = parsed.VerifyMulti(&key.PublicKey)
+				assert.NoError(t, err)
+			})
+		}
+
+		signer, err := NewSigner(signingKey, &SignerOptions{Limits: limits})
+		require.NoError(t, err)
+		signed, err := signer.Sign(payload)
+		require.NoError(t, err)
+		compact, err := signed.CompactSerialize()
+		require.NoError(t, err)
+
+		parsed, err := ParseSignedCompact(compact, algs)
+		require.NoError(t, err)
+		_, err = parsed.Verify(&key.PublicKey)
+		assert.Error(t, err, "the defaults apply to a message parsed without limits")
+
+		detached, err := signed.DetachedCompactSerialize()
+		require.NoError(t, err)
+		parsed, err = ParseDetached(detached, payload, algs, WithLimits(limits))
+		require.NoError(t, err)
+		assert.NoError(t, parsed.DetachedVerify(payload, &key.PublicKey))
+	})
+
+	t.Run("JWE", func(t *testing.T) {
+		recipient := Recipient{Algorithm: RSA_OAEP, Key: &key.PublicKey}
+		algs, encs := []KeyAlgorithm{RSA_OAEP}, []ContentEncryption{A128GCM}
+
+		_, err := NewEncrypter(A128GCM, recipient, nil)
+		require.ErrorIs(t, err, ErrInvalidKeySize)
+
+		encrypter, err := NewEncrypter(A128GCM, recipient, (&EncrypterOptions{Limits: limits}).WithHeader(headerJWK, public))
+		require.NoError(t, err)
+		assert.Equal(t, limits, encrypter.Options().Limits)
+
+		encrypted, err := encrypter.Encrypt(payload)
+		require.NoError(t, err)
+		_, err = encrypted.Decrypt(key)
+		require.NoError(t, err)
+
+		_, err = ParseEncrypted(encrypted.FullSerialize(), algs, encs)
+		assert.ErrorIs(t, err, ErrInvalidKeySize)
+
+		parsed, err := ParseEncrypted(encrypted.FullSerialize(), algs, encs, WithLimits(limits))
+		require.NoError(t, err)
+		decrypted, err := parsed.Decrypt(key)
+		require.NoError(t, err)
+		assert.Equal(t, payload, decrypted)
+		_, header, _, err := parsed.DecryptMulti(key)
+		require.NoError(t, err)
+		assert.NotNil(t, header.JSONWebKey)
+	})
+
+	t.Run("JWK", func(t *testing.T) {
+		_, err := json.Marshal(public)
+		require.ErrorIs(t, err, ErrInvalidKeySize)
+
+		raw, err := MarshalJSONWebKey(JSONWebKey{Key: key}, WithLimits(limits))
+		require.NoError(t, err)
+		require.ErrorIs(t, new(JSONWebKey).UnmarshalJSON(raw), ErrInvalidKeySize)
+
+		parsed, err := UnmarshalJSONWebKey(raw, WithLimits(limits))
+		require.NoError(t, err)
+		assert.False(t, parsed.Valid(), "a key does not keep the limits it was parsed with")
+
+		_, err = NewSigner(SigningKey{Algorithm: RS256, Key: parsed}, nil)
+		assert.ErrorIs(t, err, ErrInvalidKeySize)
 	})
 }
 
@@ -212,22 +364,22 @@ func TestCertificateChainDepth(t *testing.T) {
 	for name, newKey := range keyTypes {
 		t.Run(name, func(t *testing.T) {
 			// The root is left out of x5c, as is usual, so only the verified chain exceeds the limit.
-			verify := func(chain []*x509.Certificate) ([][]*x509.Certificate, error) {
+			verify := func(chain []*x509.Certificate, limits Limits) ([][]*x509.Certificate, error) {
 				root := len(chain) - 1
 				opts := x509.VerifyOptions{Roots: x509.NewCertPool()}
 				opts.Roots.AddCert(chain[root])
 
-				return Header{certificates: chain[:root]}.Certificates(opts)
+				return Header{certificates: chain[:root], limits: limits}.Certificates(opts)
 			}
 
 			atLimit, _ := createTestChain(t, 10, newKey)
-			chains, err := verify(atLimit)
+			chains, err := verify(atLimit, Limits{})
 			require.NoError(t, err)
 			require.Len(t, chains, 1)
 			assert.Len(t, chains[0], 10)
 
 			overLimit, leafKey := createTestChain(t, 11, newKey)
-			chains, err = verify(overLimit)
+			chains, err = verify(overLimit, Limits{})
 			assert.ErrorContains(t, err, "too many certificates in chain, got 11 and the limit is 10")
 			assert.Empty(t, chains)
 
@@ -252,21 +404,21 @@ func TestCertificateChainDepth(t *testing.T) {
 			_, err = jwk.MarshalJSON()
 			assert.ErrorContains(t, err, "too many certificates")
 
-			setLimit(t, &MaxCertificateChainDepth, 11)
+			limits := Limits{MaxCertificateChainDepth: 11}
 
-			chains, err = verify(overLimit)
+			chains, err = verify(overLimit, limits)
 			require.NoError(t, err)
 			require.Len(t, chains, 1)
 			assert.Len(t, chains[0], 11)
 
-			raw, err := jwk.MarshalJSON()
+			raw, err := MarshalJSONWebKey(jwk, WithLimits(limits))
 			require.NoError(t, err)
 
-			var parsed JSONWebKey
-			require.NoError(t, parsed.UnmarshalJSON(raw))
+			_, err = UnmarshalJSONWebKey(raw, WithLimits(limits))
+			require.NoError(t, err)
 
-			MaxCertificateChainDepth = 10
-			assert.ErrorContains(t, parsed.UnmarshalJSON(raw), "too many certificates")
+			_, err = UnmarshalJSONWebKey(raw)
+			assert.ErrorContains(t, err, "too many certificates")
 		})
 	}
 }
@@ -288,16 +440,16 @@ func TestJWKCertificatesRespectMaxRSAModulusBits(t *testing.T) {
 	_, err = jwk.MarshalJSON()
 	assert.ErrorIs(t, err, ErrUnsupportedKeyType)
 
-	setLimit(t, &MaxRSAModulusBits, 8193)
+	limits := Limits{MaxRSAModulusBits: 8193}
 
-	raw, err := jwk.MarshalJSON()
+	raw, err := MarshalJSONWebKey(jwk, WithLimits(limits))
 	require.NoError(t, err)
 
-	var parsed JSONWebKey
-	require.NoError(t, parsed.UnmarshalJSON(raw))
+	_, err = UnmarshalJSONWebKey(raw, WithLimits(limits))
+	require.NoError(t, err)
 
-	MaxRSAModulusBits = 8192
-	assert.ErrorIs(t, parsed.UnmarshalJSON(raw), ErrUnsupportedKeyType)
+	_, err = UnmarshalJSONWebKey(raw)
+	assert.ErrorIs(t, err, ErrUnsupportedKeyType)
 }
 
 // crypto/x509 parses a certificate with any positive RSA exponent, so the chain has to be checked for the ones which are

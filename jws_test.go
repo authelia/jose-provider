@@ -409,7 +409,7 @@ func TestHeaderFieldsFull(t *testing.T) {
 }
 
 func TestErrorMissingPayloadJWS(t *testing.T) {
-	_, err := (&rawJSONWebSignature{}).sanitized([]SignatureAlgorithm{RS256})
+	_, err := (&rawJSONWebSignature{}).sanitized([]SignatureAlgorithm{RS256}, Limits{})
 	assert.Error(t, err, "was able to parse message with missing payload")
 	assert.Contains(t, err.Error(), "missing payload", "unexpected error message, should contain 'missing payload': %s", err)
 }
@@ -1291,11 +1291,11 @@ func TestParseSignedRejectsMixedJSONSerialization(t *testing.T) {
 }
 
 func TestEmbeddedPrivateJWKRejected(t *testing.T) {
-	privateJWK, err := fromRsaPrivateKey(rsaTestKey)
+	privateJWK, err := fromRsaPrivateKey(rsaTestKey, Limits{})
 	require.NoError(t, err)
-	publicJWK, err := fromRsaPublicKey(&rsaTestKey.PublicKey)
+	publicJWK, err := fromRsaPublicKey(&rsaTestKey.PublicKey, Limits{})
 	require.NoError(t, err)
-	strayJWK, err := fromRsaPublicKey(&rsaTestKey.PublicKey)
+	strayJWK, err := fromRsaPublicKey(&rsaTestKey.PublicKey, Limits{})
 	require.NoError(t, err)
 	strayJWK.P, strayJWK.Q = privateJWK.P, privateJWK.Q
 
@@ -1418,8 +1418,6 @@ func TestFullSerializeNoSignatures(t *testing.T) {
 }
 
 func TestParseSignedMaxSignatures(t *testing.T) {
-	defer func(old int) { MaxSignatures = old }(MaxSignatures)
-
 	// makeJWS makes a JWS with n signatures.
 	makeJWS := func(n int) string {
 		sigs := strings.TrimSuffix(strings.Repeat(`{"protected":"eyJhbGciOiJSUzI1NiJ9","signature":"AA"},`, n), ",")
@@ -1429,7 +1427,7 @@ func TestParseSignedMaxSignatures(t *testing.T) {
 	testCases := []struct {
 		name       string
 		signatures int
-		limit      int // override for MaxSignatures, 0 for default
+		limit      int // Limits.MaxSignatures
 		wantErr    bool
 	}{
 		{name: "at limit", signatures: 32},
@@ -1441,40 +1439,13 @@ func TestParseSignedMaxSignatures(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			MaxSignatures = 32
-			if tc.limit != 0 {
-				MaxSignatures = tc.limit
-			}
-			obj, err := ParseSigned(makeJWS(tc.signatures), []SignatureAlgorithm{RS256})
+			obj, err := ParseSigned(makeJWS(tc.signatures), []SignatureAlgorithm{RS256}, WithLimits(Limits{MaxSignatures: tc.limit}))
 			if tc.wantErr {
 				require.ErrorContains(t, err, "too many signatures", "expected too many signatures error")
 				return
 			}
 			require.NoError(t, err, "unexpected error")
 			assert.Len(t, obj.Signatures, tc.signatures)
-		})
-	}
-}
-
-func TestParseSignedMaxSignaturesCountsSingleSignature(t *testing.T) {
-	defer func(old int) { MaxSignatures = old }(MaxSignatures)
-
-	protected := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256"}`))
-	flattened := `{"payload":"AA","protected":"` + protected + `","signature":"AA"}`
-	compact := protected + ".AA.AA"
-
-	for name, parse := range map[string]func() (*JSONWebSignature, error){
-		"flattened": func() (*JSONWebSignature, error) { return ParseSignedJSON(flattened, []SignatureAlgorithm{RS256}) },
-		"compact":   func() (*JSONWebSignature, error) { return ParseSignedCompact(compact, []SignatureAlgorithm{RS256}) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			MaxSignatures = 0
-			_, err := parse()
-			assert.ErrorContains(t, err, "too many signatures", "expected too many signatures error")
-
-			MaxSignatures = 1
-			_, err = parse()
-			assert.NoError(t, err, "unexpected error")
 		})
 	}
 }

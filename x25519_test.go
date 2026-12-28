@@ -176,7 +176,7 @@ func TestX25519JWK(t *testing.T) {
 		assert.Equal(t, key.Use, parsed.Use)
 		assert.Equal(t, key.KeyOps, parsed.KeyOps)
 
-		err = parsed.unmarshalJSON(data, false)
+		err = parsed.unmarshalJSON(data, false, Limits{})
 		if key.IsPublic() {
 			assert.NoError(t, err)
 		} else {
@@ -427,7 +427,7 @@ func TestX25519UnusableKeys(t *testing.T) {
 				assert.Error(t, err)
 				_, err = NewSigner(SigningKey{Algorithm: EdDSA, Key: key}, nil)
 				assert.Error(t, err)
-				_, err = newVerifier(key)
+				_, err = newVerifier(key, Limits{})
 				assert.Error(t, err)
 
 				for _, alg := range x25519Algs {
@@ -489,7 +489,7 @@ func TestX25519KeyMixing(t *testing.T) {
 			assert.Error(t, err, "%s", alg)
 		}
 
-		assert.ErrorIs(t, checkOpaquePublicKey(&JSONWebKey{Key: private.PublicKey()}, alg), ErrUnsupportedAlgorithm)
+		assert.ErrorIs(t, checkOpaquePublicKey(&JSONWebKey{Key: private.PublicKey()}, alg, Limits{}), ErrUnsupportedAlgorithm)
 	}
 
 	signer, err := NewSigner(SigningKey{Algorithm: EdDSA, Key: ed25519PrivateKey}, nil)

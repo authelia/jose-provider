@@ -765,7 +765,7 @@ func TestEmbedJWKNeverEmbedsSymmetricKey(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			recipient, err := makeJWSRecipient(HS256, tc.key)
+			recipient, err := makeJWSRecipient(HS256, tc.key, Limits{})
 			require.NoError(t, err)
 			assert.Nil(t, recipient.getPublicKey())
 
@@ -1027,7 +1027,7 @@ func TestSignerB64NonDetachedSpacesInCompact(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, input, strings.Split(compact, ".")[1])
 
-			for name, parse := range map[string]func(string, []SignatureAlgorithm) (*JSONWebSignature, error){
+			for name, parse := range map[string]func(string, []SignatureAlgorithm, ...Option) (*JSONWebSignature, error){
 				"ParseSigned": ParseSigned, "ParseSignedCompact": ParseSignedCompact,
 			} {
 				parsed, err := parse(compact, algs)
@@ -1343,19 +1343,13 @@ func TestSignUnmarshalableExtraHeader(t *testing.T) {
 }
 
 func TestNewMultiSignerRespectsMaxSignatures(t *testing.T) {
-	defer func(old int) { MaxSignatures = old }(MaxSignatures)
-
-	MaxSignatures = 1
-
 	key := make([]byte, 32)
 	sigs := []SigningKey{{Algorithm: HS256, Key: key}, {Algorithm: HS256, Key: key}}
 
-	_, err := NewMultiSigner(sigs, nil)
+	_, err := NewMultiSigner(sigs, &SignerOptions{Limits: Limits{MaxSignatures: 1}})
 	assert.ErrorContains(t, err, "too many signatures", "expected too many signatures error")
 
-	MaxSignatures = 2
-
-	_, err = NewMultiSigner(sigs, nil)
+	_, err = NewMultiSigner(sigs, &SignerOptions{Limits: Limits{MaxSignatures: 2}})
 	assert.NoError(t, err, "unexpected error")
 }
 

@@ -27,11 +27,13 @@ import (
 // A generic RSA-based encrypter/verifier
 type rsaEncrypterVerifier struct {
 	publicKey *rsa.PublicKey
+	limits    Limits
 }
 
 // A generic RSA-based decrypter/signer
 type rsaDecrypterSigner struct {
 	privateKey *rsa.PrivateKey
+	limits     Limits
 }
 
 // A generic EC-based encrypter/verifier
@@ -69,7 +71,7 @@ type edDecrypterSigner struct {
 
 // checkRSAPublicKey rejects a key which is unusable, or whose modulus is not
 // of a permitted size.
-func checkRSAPublicKey(publicKey *rsa.PublicKey) error {
+func checkRSAPublicKey(publicKey *rsa.PublicKey, limits Limits) error {
 	if publicKey == nil || publicKey.N == nil {
 		return ErrUnsupportedKeyType
 	}
@@ -78,21 +80,21 @@ func checkRSAPublicKey(publicKey *rsa.PublicKey) error {
 		return errInvalidRSAExponent
 	}
 
-	return checkRSAModulusSize(publicKey.N)
+	return limits.checkRSAModulus(publicKey.N)
 }
 
 // checkRSAPrivateKey rejects a key which is unusable, or whose modulus is not
 // of a permitted size.
-func checkRSAPrivateKey(privateKey *rsa.PrivateKey) error {
+func checkRSAPrivateKey(privateKey *rsa.PrivateKey, limits Limits) error {
 	if privateKey == nil {
 		return ErrUnsupportedKeyType
 	}
 
-	return checkRSAPublicKey(&privateKey.PublicKey)
+	return checkRSAPublicKey(&privateKey.PublicKey, limits)
 }
 
 // newRSARecipient creates recipientKeyInfo based on the given key.
-func newRSARecipient(keyAlg KeyAlgorithm, publicKey *rsa.PublicKey) (recipientKeyInfo, error) {
+func newRSARecipient(keyAlg KeyAlgorithm, publicKey *rsa.PublicKey, limits Limits) (recipientKeyInfo, error) {
 	// Verify that key management algorithm is supported by this encrypter
 	switch keyAlg {
 	case RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512:
@@ -104,7 +106,7 @@ func newRSARecipient(keyAlg KeyAlgorithm, publicKey *rsa.PublicKey) (recipientKe
 		return recipientKeyInfo{}, errors.New("invalid public key")
 	}
 
-	if err := checkRSAPublicKey(publicKey); err != nil {
+	if err := checkRSAPublicKey(publicKey, limits); err != nil {
 		return recipientKeyInfo{}, err
 	}
 
@@ -112,12 +114,13 @@ func newRSARecipient(keyAlg KeyAlgorithm, publicKey *rsa.PublicKey) (recipientKe
 		keyAlg: keyAlg,
 		keyEncrypter: &rsaEncrypterVerifier{
 			publicKey: publicKey,
+			limits:    limits,
 		},
 	}, nil
 }
 
 // newRSASigner creates a recipientSigInfo based on the given key.
-func newRSASigner(sigAlg SignatureAlgorithm, privateKey *rsa.PrivateKey) (recipientSigInfo, error) {
+func newRSASigner(sigAlg SignatureAlgorithm, privateKey *rsa.PrivateKey, limits Limits) (recipientSigInfo, error) {
 	// Verify that key management algorithm is supported by this encrypter
 	switch sigAlg {
 	case RS256, RS384, RS512, PS256, PS384, PS512:
@@ -129,11 +132,11 @@ func newRSASigner(sigAlg SignatureAlgorithm, privateKey *rsa.PrivateKey) (recipi
 		return recipientSigInfo{}, errors.New("invalid private key")
 	}
 
-	if err := checkRSAPrivateKey(privateKey); err != nil {
+	if err := checkRSAPrivateKey(privateKey, limits); err != nil {
 		return recipientSigInfo{}, err
 	}
 
-	if err := checkRSAPrivateParameters(privateKey); err != nil {
+	if err := checkRSAPrivateParameters(privateKey, limits); err != nil {
 		return recipientSigInfo{}, err
 	}
 
@@ -144,6 +147,7 @@ func newRSASigner(sigAlg SignatureAlgorithm, privateKey *rsa.PrivateKey) (recipi
 		}),
 		signer: &rsaDecrypterSigner{
 			privateKey: privateKey,
+			limits:     limits,
 		},
 	}, nil
 }
@@ -254,7 +258,7 @@ func (ctx rsaEncrypterVerifier) encryptKey(cek []byte, alg KeyAlgorithm) (recipi
 // RFC 7518 Section 4.3 defines OAEP with SHA-1 and SHA-256. The IANA JOSE registry takes RSA-OAEP-384 and
 // RSA-OAEP-512 from the W3C Web Cryptography API, which likewise uses the one hash for both OAEP and MGF1.
 func (ctx rsaEncrypterVerifier) encrypt(cek []byte, alg KeyAlgorithm) ([]byte, error) {
-	if err := checkRSAPublicKey(ctx.publicKey); err != nil {
+	if err := checkRSAPublicKey(ctx.publicKey, ctx.limits); err != nil {
 		return nil, err
 	}
 
@@ -285,7 +289,7 @@ func (ctx rsaDecrypterSigner) decryptKey(headers rawHeader, recipient *recipient
 // RFC 7518 Section 4.3 defines OAEP with SHA-1 and SHA-256. The IANA JOSE registry takes RSA-OAEP-384 and
 // RSA-OAEP-512 from the W3C Web Cryptography API, which likewise uses the one hash for both OAEP and MGF1.
 func (ctx rsaDecrypterSigner) decrypt(jek []byte, alg KeyAlgorithm, generator keyGenerator) ([]byte, error) {
-	if err := checkRSAPrivateKey(ctx.privateKey); err != nil {
+	if err := checkRSAPrivateKey(ctx.privateKey, ctx.limits); err != nil {
 		return nil, err
 	}
 
@@ -344,7 +348,7 @@ func (ctx rsaDecrypterSigner) decrypt(jek []byte, alg KeyAlgorithm, generator ke
 
 // Sign the given payload
 func (ctx rsaDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm) (Signature, error) {
-	if err := checkRSAPrivateKey(ctx.privateKey); err != nil {
+	if err := checkRSAPrivateKey(ctx.privateKey, ctx.limits); err != nil {
 		return Signature{}, err
 	}
 
@@ -394,7 +398,7 @@ func (ctx rsaDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm
 
 // Verify the given payload
 func (ctx rsaEncrypterVerifier) verifyPayload(payload []byte, signature []byte, alg SignatureAlgorithm) error {
-	if err := checkRSAPublicKey(ctx.publicKey); err != nil {
+	if err := checkRSAPublicKey(ctx.publicKey, ctx.limits); err != nil {
 		return err
 	}
 

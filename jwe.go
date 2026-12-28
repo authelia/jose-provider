@@ -14,12 +14,6 @@ import (
 	"authelia.com/provider/jose/internal/json"
 )
 
-// MaxRecipients is the maximum number of recipients of a JWE at parse time.
-// Higher values mean more potential work done across untrusted input.
-//
-// If modifying MaxRecipients, do it before any parsing occurs.
-var MaxRecipients = 32
-
 // rawJSONWebEncryption represents a raw JWE JSON object. Used for parsing/serializing.
 type rawJSONWebEncryption struct {
 	Protected    *byteBuffer        `json:"protected,omitempty"`
@@ -46,6 +40,9 @@ type JSONWebEncryption struct {
 	recipients               []recipientInfo
 	aad, iv, ciphertext, tag []byte
 	original                 *rawJSONWebEncryption
+
+	// The limits the object was parsed or created with.
+	limits Limits
 }
 
 // recipientInfo represents a raw JWE Per-Recipient header JSON object after parsing.
@@ -239,21 +236,24 @@ func containsContentEncryption(haystack []ContentEncryption, needle ContentEncry
 // The contentEncryption parameter may only be empty if every key algorithm is an HPKE integrated encryption algorithm, such
 // as [HPKE_0], as a message using one of those has no "enc" header parameter.
 //
+// The opts can be used to change the [Limits] of the message, which also apply when it is decrypted.
+//
 // Deprecated: use ParseEncryptedJSON or ParseEncryptedCompact depending on which serialization you expect.
 func ParseEncrypted(input string,
 	keyEncryptionAlgorithms []KeyAlgorithm,
 	contentEncryption []ContentEncryption,
+	opts ...Option,
 ) (*JSONWebEncryption, error) {
 	trimmed := strings.TrimSpace(input)
 	if strings.HasPrefix(trimmed, "{") {
-		return ParseEncryptedJSON(trimmed, keyEncryptionAlgorithms, contentEncryption)
+		return ParseEncryptedJSON(trimmed, keyEncryptionAlgorithms, contentEncryption, opts...)
 	}
 
-	return ParseEncryptedCompact(trimmed, keyEncryptionAlgorithms, contentEncryption)
+	return ParseEncryptedCompact(trimmed, keyEncryptionAlgorithms, contentEncryption, opts...)
 }
 
 // ParseEncryptedJSON parses a message in JWE JSON Serialization. Messages with
-// more than [MaxRecipients] recipients are rejected.
+// more recipients than [Limits] permits are rejected.
 //
 // https://datatracker.ietf.org/doc/html/rfc7516#section-3.2
 //
@@ -262,10 +262,13 @@ func ParseEncrypted(input string,
 //
 // The contentEncryption parameter may only be empty if every key algorithm is an HPKE integrated encryption algorithm, such
 // as [HPKE_0], as a message using one of those has no "enc" header parameter.
+//
+// The opts can be used to change the [Limits] of the message, which also apply when it is decrypted.
 func ParseEncryptedJSON(
 	input string,
 	keyEncryptionAlgorithms []KeyAlgorithm,
 	contentEncryption []ContentEncryption,
+	opts ...Option,
 ) (*JSONWebEncryption, error) {
 	if len(input) == 0 {
 		return nil, errEmptyInput
@@ -294,13 +297,14 @@ func ParseEncryptedJSON(
 		}
 	}
 
-	return parsed.sanitized(keyEncryptionAlgorithms, contentEncryption)
+	return parsed.sanitized(keyEncryptionAlgorithms, contentEncryption, limitsFrom(opts))
 }
 
 // sanitized produces a cleaned-up JWE object from the raw JSON.
 func (parsed *rawJSONWebEncryption) sanitized(
 	keyEncryptionAlgorithms []KeyAlgorithm,
 	contentEncryption []ContentEncryption,
+	limits Limits,
 ) (*JSONWebEncryption, error) {
 	if len(keyEncryptionAlgorithms) == 0 {
 		return nil, errors.New("go-jose/go-jose: no key algorithms provided")
@@ -309,14 +313,14 @@ func (parsed *rawJSONWebEncryption) sanitized(
 		return nil, err
 	}
 
-	// The flattened and compact serializations have no "recipients" member but still carry one recipient.
-	if max(len(parsed.Recipients), 1) > MaxRecipients {
-		return nil, fmt.Errorf("go-jose/go-jose: too many recipients in JWE; maximum is %d", MaxRecipients)
+	if err := limits.checkRecipients(len(parsed.Recipients)); err != nil {
+		return nil, err
 	}
 
 	obj := &JSONWebEncryption{
 		original:    parsed,
 		unprotected: parsed.Unprotected,
+		limits:      limits,
 	}
 
 	// Check that there is not a nonce in the unprotected headers
@@ -415,7 +419,7 @@ func (parsed *rawJSONWebEncryption) sanitized(
 
 	// Note: this must be called _after_ we parse the protected header,
 	// otherwise fields from the protected header will not get picked up.
-	obj.Header, err = obj.publicHeaders(nil).sanitized()
+	obj.Header, err = obj.publicHeaders(nil).sanitized(limits)
 	if err != nil {
 		return nil, fmt.Errorf("go-jose/go-jose: cannot sanitize headers: %w", err)
 	}
@@ -449,10 +453,13 @@ func validateAlgEnc(headers rawHeader, keyAlgorithms []KeyAlgorithm, contentEncr
 //
 // The contentEncryption parameter may only be empty if every key algorithm is an HPKE integrated encryption algorithm, such
 // as [HPKE_0], as a message using one of those has no "enc" header parameter.
+//
+// The opts can be used to change the [Limits] of the message, which also apply when it is decrypted.
 func ParseEncryptedCompact(
 	input string,
 	keyAlgorithms []KeyAlgorithm,
 	contentEncryption []ContentEncryption,
+	opts ...Option,
 ) (*JSONWebEncryption, error) {
 	var parts [5]string
 	var ok bool
@@ -510,7 +517,7 @@ func ParseEncryptedCompact(
 		Tag:          newBuffer(tag),
 	}
 
-	return raw.sanitized(keyAlgorithms, contentEncryption)
+	return raw.sanitized(keyAlgorithms, contentEncryption, limitsFrom(opts))
 }
 
 // CompactSerialize serializes an object using the compact serialization format.

@@ -51,10 +51,10 @@ func TestEd25519(t *testing.T) {
 }
 
 func TestInvalidAlgorithmsRSA(t *testing.T) {
-	_, err := newRSARecipient("XYZ", nil)
+	_, err := newRSARecipient("XYZ", nil, Limits{})
 	assert.Same(t, ErrUnsupportedAlgorithm, err, "should return error on invalid algorithm")
 
-	_, err = newRSASigner("XYZ", nil)
+	_, err = newRSASigner("XYZ", nil, Limits{})
 	assert.Same(t, ErrUnsupportedAlgorithm, err, "should return error on invalid algorithm")
 
 	enc := new(rsaEncrypterVerifier)
@@ -599,7 +599,7 @@ func TestRSARejectsUndersizedKeys(t *testing.T) {
 }
 
 func TestRSAAcceptsMinimumKeySize(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, MinRSAModulusBits)
+	key, err := rsa.GenerateKey(rand.Reader, DefaultMinRSAModulusBits)
 	require.NoError(t, err)
 
 	signer := &rsaDecrypterSigner{privateKey: key}
@@ -607,7 +607,7 @@ func TestRSAAcceptsMinimumKeySize(t *testing.T) {
 
 	for _, alg := range []SignatureAlgorithm{RS256, PS512} {
 		sig, err := signer.signPayload([]byte("payload"), alg)
-		require.NoError(t, err, "signPayload(%s) with a %d bit key", alg, MinRSAModulusBits)
+		require.NoError(t, err, "signPayload(%s) with a %d bit key", alg, DefaultMinRSAModulusBits)
 
 		err = verifier.verifyPayload([]byte("payload"), sig.Signature, alg)
 		assert.NoError(t, err, "verifyPayload(%s) rejected a conforming key", alg)
@@ -620,10 +620,10 @@ func TestRSAAcceptsMinimumKeySize(t *testing.T) {
 
 	for _, alg := range []KeyAlgorithm{RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512} {
 		jek, err := verifier.encrypt(cek, alg)
-		require.NoError(t, err, "encrypt(%s) with a %d bit key", alg, MinRSAModulusBits)
+		require.NoError(t, err, "encrypt(%s) with a %d bit key", alg, DefaultMinRSAModulusBits)
 
 		actual, err := signer.decrypt(jek, alg, randomKeyGenerator{size: len(cek)})
-		require.NoError(t, err, "decrypt(%s) with a %d bit key", alg, MinRSAModulusBits)
+		require.NoError(t, err, "decrypt(%s) with a %d bit key", alg, DefaultMinRSAModulusBits)
 		assert.Equal(t, cek, actual, "decrypt(%s)", alg)
 	}
 }

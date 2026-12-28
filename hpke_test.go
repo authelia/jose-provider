@@ -376,8 +376,8 @@ func TestHPKEJWKParseRejects(t *testing.T) {
 	// An embedded key, which comes from the sender, must not carry the private half.
 	var key JSONWebKey
 	data := fmt.Sprintf(`{"kty":"AKP","alg":"HPKE-12-KE","pub":%q,"priv":%q}`, pub, priv)
-	assert.ErrorContains(t, key.unmarshalJSON([]byte(data), false), "private parameters")
-	assert.NoError(t, key.unmarshalJSON([]byte(data), true))
+	assert.ErrorContains(t, key.unmarshalJSON([]byte(data), false, Limits{}), "private parameters")
+	assert.NoError(t, key.unmarshalJSON([]byte(data), true, Limits{}))
 }
 
 func newHPKETestECKey(t *testing.T, curve elliptic.Curve) *ecdsa.PrivateKey {

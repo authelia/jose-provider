@@ -132,13 +132,26 @@ toolchain is rarely a breaking change.
 
 ### Limits
 
-These package variables can be changed, which must be done before any other use of the package.
+These limits are enforced by default, and can be changed for each use with the `Limits` type. A field which is not set
+has its default.
 
-| Variable                   | Default | Applies to                                                                |
+| Field                      | Default | Applies to                                                                |
 |:---------------------------|:-------:|:--------------------------------------------------------------------------|
 | `MinRSAModulusBits`        |   2048  | Bits in the modulus of any RSA public or private key, or certificate      |
 | `MaxRSAModulusBits`        |   8192  | Bits in the modulus of any RSA public or private key, or certificate      |
 | `MaxCertificateChainDepth` |    10   | Certificates in an `x5c` value or verified chain, including leaf and root |
+| `MaxSignatures`            |    32   | Signatures in a JWS                                                       |
+| `MaxRecipients`            |    32   | Recipients of a JWE                                                       |
+
+The options of `NewSigner`, `NewEncrypter` and `ParseJSONWebKeySet` have a `Limits` field, and the other functions accept
+`WithLimits`. The limits a message is parsed with also apply to verifying or decrypting it:
+
+```go
+token, err := jwt.ParseSigned(raw, algorithms, jose.WithLimits(jose.Limits{MaxRSAModulusBits: 4096}))
+```
+
+A key does not keep the limits it was parsed with. `UnmarshalJSONWebKey` and `MarshalJSONWebKey` accept limits for a
+single key, as the methods used by `encoding/json` cannot.
 
 The size of a message, token, key or key set is not limited. All of the input is decoded before any signature is
 verified or anything is decrypted, so applications should limit the size of untrusted input before parsing it, for
