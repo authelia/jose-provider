@@ -48,11 +48,13 @@ func FuzzJWTParseSigned(f *testing.F) {
 			_ = err.Error()
 			return
 		}
+
 		var claims jwt.Claims
 		if err := tok.UnsafeClaimsWithoutVerification(&claims); err != nil {
 			_ = err.Error()
 			return
 		}
+
 		_ = claims.Validate(jwt.Expected{})
 		_ = claims.ValidateWithLeeway(jwt.Expected{
 			Issuer:      claims.Issuer,
@@ -76,6 +78,7 @@ func FuzzJWTParseEncrypted(f *testing.F) {
 		} else {
 			_ = tok.Headers
 		}
+
 		if nested, err := jwt.ParseSignedAndEncrypted(data, jwtKeyAlgorithms, allContentEncryption, allSignatureAlgorithms); err != nil {
 			_ = err.Error()
 		} else {

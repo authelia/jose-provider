@@ -40,6 +40,7 @@ func (sw *signWrapper) SignPayload(payload []byte, alg SignatureAlgorithm) ([]by
 	if err != nil {
 		return nil, err
 	}
+
 	return sig.Signature, nil
 }
 
@@ -53,6 +54,7 @@ func (vw *verifyWrapper) VerifyPayload(payload []byte, signature []byte, alg Sig
 	if len(vw.wrapped) == 0 {
 		return fmt.Errorf("error: verifier had no keys")
 	}
+
 	var err error
 	for _, v := range vw.wrapped {
 		err = v.verifyPayload(payload, signature, alg)
@@ -60,6 +62,7 @@ func (vw *verifyWrapper) VerifyPayload(payload []byte, signature []byte, alg Sig
 			return nil
 		}
 	}
+
 	return err
 }
 
@@ -101,18 +104,22 @@ func (kdw *keyDecryptWrapper) DecryptKey(encryptedKey []byte, header Header) ([]
 	if err != nil {
 		return nil, err
 	}
+
 	err = rawHeader.set(headerAlgorithm, header.Algorithm)
 	if err != nil {
 		return nil, err
 	}
+
 	err = rawHeader.set(headerNonce, header.Nonce)
 	if err != nil {
 		return nil, err
 	}
+
 	err = rawHeader.set(headerJWK, header.JSONWebKey)
 	if err != nil {
 		return nil, err
 	}
+
 	for k, v := range header.ExtraHeaders {
 		err = rawHeader.set(k, v)
 		if err != nil {
@@ -125,6 +132,7 @@ func (kdw *keyDecryptWrapper) DecryptKey(encryptedKey []byte, header Header) ([]
 	}
 
 	var generator randomKeyGenerator
+
 	cipher := getContentCipher(rawHeader.getEncryption())
 	if cipher != nil {
 		generator = randomKeyGenerator{
@@ -227,6 +235,7 @@ func TestOpaqueSignerRefusesARotatedPublicKeyTheVerifierRejects(t *testing.T) {
 func makeOpaqueSigner(t *testing.T, signingKey any, alg SignatureAlgorithm) *signWrapper {
 	ri, err := makeJWSRecipient(alg, signingKey, Limits{})
 	require.NoError(t, err)
+
 	return &signWrapper{
 		wrapped: ri.signer,
 		algs:    []SignatureAlgorithm{alg},
@@ -234,13 +243,16 @@ func makeOpaqueSigner(t *testing.T, signingKey any, alg SignatureAlgorithm) *sig
 	}
 }
 
-func makeOpaqueVerifier(t *testing.T, verificationKey []any, alg SignatureAlgorithm) *verifyWrapper {
-	verifiers := []payloadVerifier{}
+func makeOpaqueVerifier(t *testing.T, verificationKey []any, alg SignatureAlgorithm) *verifyWrapper { //nolint:unparam // The same parameters as makeOpaqueSigner.
+	verifiers := make([]payloadVerifier, 0, len(verificationKey))
+
 	for _, vk := range verificationKey {
 		verifier, err := newVerifier(vk, Limits{})
 		require.NoError(t, err)
+
 		verifiers = append(verifiers, verifier)
 	}
+
 	return &verifyWrapper{wrapped: verifiers}
 }
 
@@ -279,6 +291,7 @@ func TestRoundtripsJWEOpaque(t *testing.T) {
 func makeOpaqueKeyEncrypter(t *testing.T, signingKey any, alg KeyAlgorithm, kid string) *keyEncryptWrapper {
 	rki, err := makeJWERecipient(alg, signingKey, Limits{})
 	require.NoError(t, err, "alg=%v", alg)
+
 	return &keyEncryptWrapper{
 		wrapped: rki.keyEncrypter,
 		algs:    []KeyAlgorithm{alg},
@@ -286,7 +299,7 @@ func makeOpaqueKeyEncrypter(t *testing.T, signingKey any, alg KeyAlgorithm, kid 
 	}
 }
 
-func makeOpaqueKeyDecrypter(t *testing.T, decryptionKey any, alg KeyAlgorithm) *keyDecryptWrapper {
+func makeOpaqueKeyDecrypter(t *testing.T, decryptionKey any, alg KeyAlgorithm) *keyDecryptWrapper { //nolint:unparam // The same parameters as makeOpaqueKeyEncrypter.
 	kd, err := newDecrypter(decryptionKey, Limits{})
 	require.NoError(t, err)
 
@@ -296,7 +309,6 @@ func makeOpaqueKeyDecrypter(t *testing.T, decryptionKey any, alg KeyAlgorithm) *
 }
 
 func TestOpaqueSignerKeyRotation(t *testing.T) {
-
 	sigAlgs := []SignatureAlgorithm{RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512, EdDSA}
 
 	serializers := []func(*JSONWebSignature) (string, error){
@@ -346,6 +358,7 @@ func rtSerialize(t *testing.T, serializer func(*JSONWebSignature) (string, error
 	require.NoError(t, err)
 	_, err = sig.Verify(vk)
 	require.NoError(t, err)
+
 	return sig
 }
 
@@ -362,6 +375,7 @@ func jweSerialize(t *testing.T,
 	require.NoError(t, err)
 	_, err = jwe.Decrypt(d)
 	require.NoError(t, err)
+
 	return jwe
 }
 
@@ -384,10 +398,12 @@ func (bs badSigner) Public() *JSONWebKey {
 	}
 }
 
-// TestOpaqueSignerNonPublic ensures a private key returned in Public() doesn't end up in an embedded JWK
+// TestOpaqueSignerNonPublic ensures a private key returned in Public() doesn't end up in an embedded JWK.
 func TestOpaqueSignerNonPublic(t *testing.T) {
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+
 	var os OpaqueSigner = badSigner{key}
+
 	_, err := NewSigner(SigningKey{Algorithm: ES256, Key: os}, &SignerOptions{EmbedJWK: true})
 	require.ErrorIs(t, err, ErrNotPublic, "Expected ErrNotPublic when using BadSigner")
 }

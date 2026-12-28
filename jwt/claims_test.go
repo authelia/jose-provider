@@ -63,15 +63,18 @@ func TestDecodeClaims(t *testing.T) {
 		assert.Equal(t, "issuer", c.Issuer)
 		assert.Equal(t, "subject", c.Subject)
 		assert.Equal(t, Audience{"a1", "a2"}, c.Audience)
+
 		if !now.Equal(c.IssuedAt.Time()) {
 			assert.Failf(t, "unexpected result", "IssuedAt = %s, want %s", c.IssuedAt.Time(), now)
 		}
+
 		if !now.Add(1 * time.Hour).Equal(c.Expiry.Time()) {
 			assert.Failf(t, "unexpected result", "Expiry = %s, want %s", c.Expiry.Time(), now.Add(1*time.Hour))
 		}
 	}
 
 	s2 := []byte(`{"aud": "a1"}`)
+
 	c2 := Claims{}
 	if err := json.Unmarshal(s2, &c2); assert.NoError(t, err) {
 		assert.Equal(t, Audience{"a1"}, c2.Audience)
@@ -104,6 +107,7 @@ func TestNumericDate(t *testing.T) {
 	}
 
 	nonZeroDate := NewNumericDate(time.Unix(0, 0))
+
 	expected := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
 	if !nonZeroDate.Time().Equal(expected) {
 		assert.Failf(t, "unexpected result", "nonZeroDate.Time() = %s, want %s", nonZeroDate.Time(), expected)
@@ -229,9 +233,11 @@ func TestEncodeClaimsTimeValues(t *testing.T) {
 		if !c.NotBefore.Time().Equal(c2.NotBefore.Time()) {
 			assert.Failf(t, "unexpected result", "c2.NotBefore = %s, want %s", c2.NotBefore.Time(), c.NotBefore.Time())
 		}
+
 		if !c.IssuedAt.Time().Equal(c2.IssuedAt.Time()) {
 			assert.Failf(t, "unexpected result", "c2.IssuedAt = %s, want %s", c2.IssuedAt.Time(), c.IssuedAt.Time())
 		}
+
 		if !c.Expiry.Time().Equal(c2.Expiry.Time()) {
 			assert.Failf(t, "unexpected result", "c2.Expiry = %s, want %s", c2.Expiry.Time(), c.Expiry.Time())
 		}

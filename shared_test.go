@@ -56,11 +56,14 @@ func (parsed rawHeader) getJWK() (*JSONWebKey, error) {
 	if v == nil {
 		return nil, nil
 	}
+
 	var jwk *JSONWebKey
+
 	err := json.Unmarshal(*v, &jwk)
 	if err != nil {
 		return nil, err
 	}
+
 	return jwk, nil
 }
 
@@ -73,6 +76,7 @@ func TestPrivateEPKRejected(t *testing.T) {
 
 func TestMergeHeaders(t *testing.T) {
 	var dst, src rawHeader
+
 	err := json.Unmarshal([]byte(`{"empty":"","null":null,"zero":0,"false":false,"set":"dst"}`), &dst)
 	require.NoError(t, err, "unmarshaling dst")
 	err = json.Unmarshal([]byte(`{"empty":"src","null":"src","zero":"src","false":"src","set":"src","new":"src"}`), &src)
@@ -97,6 +101,7 @@ func TestMergeHeaders(t *testing.T) {
 		if v != nil {
 			got = string(*v)
 		}
+
 		assert.Equal(t, want, got, "merge() set %q to %s, want %s", k, got, want)
 	}
 }
@@ -115,10 +120,12 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 		if parent == nil {
 			parent = template
 		}
+
 		der, err := x509.CreateCertificate(rand.Reader, template, parent, pub, rsaTestKey)
 		require.NoError(t, err, "CreateCertificate(%q) error = %v, want nil", subject, err)
 		cert, err := x509.ParseCertificate(der)
 		require.NoError(t, err, "ParseCertificate(%q) error = %v, want nil", subject, err)
+
 		return cert
 	}
 
@@ -152,7 +159,7 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 	testCases := []struct {
 		name    string
 		chain   []*x509.Certificate
-		limit   int // Limits.MaxRSAModulusBits
+		limit   int // Limits.MaxRSAModulusBits.
 		wantErr string
 	}{
 		{
@@ -189,6 +196,7 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 			for _, cert := range tc.chain {
 				x5c = append(x5c, base64.StdEncoding.EncodeToString(cert.Raw))
 			}
+
 			signer, err := NewSigner(SigningKey{Algorithm: RS256, Key: rsaTestKey}, &SignerOptions{
 				ExtraHeaders: map[HeaderKey]any{HeaderKey("x5c"): x5c},
 			})
@@ -241,16 +249,21 @@ func TestParseProtectedHeader(t *testing.T) {
 				if err == nil || header != nil {
 					require.Failf(t, "unexpected result", "got header %v and error %v, want only an error", header, err)
 				}
+
 				return
 			}
+
 			require.NoError(t, err, "unexpected error")
+
 			if tc.wantNil {
 				assert.Nil(t, header, "expected nil header, got %v", header)
 				return
 			}
+
 			if header == nil || *header == nil {
 				require.Failf(t, "unexpected result", "expected non-nil header map, got %v", header)
 			}
+
 			alg := string(header.getAlgorithm())
 			assert.Equal(t, tc.wantAlg, alg, "expected alg %q, got %q", tc.wantAlg, alg)
 		})

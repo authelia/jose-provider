@@ -21,11 +21,13 @@ func generate(args []string) error {
 	generateAlgFlag := fs.String("alg", "", "Desired key pair algorithm (alg header)")
 	generateKeySizeFlag := fs.Int("size", 0, "Key size in bits (e.g. 2048 if generating an RSA key)")
 	generateKeyIdentFlag := fs.String("kid", "", "Optional Key ID (kid header, generate random kid if not set)")
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
-	var privKey crypto.PrivateKey
-	var pubKey crypto.PublicKey
-	var err error
+	var (
+		privKey crypto.PrivateKey
+		pubKey  crypto.PublicKey
+		err     error
+	)
 
 	switch *generateUseFlag {
 	case "sig":
@@ -38,6 +40,7 @@ func generate(args []string) error {
 		// "JSON Web Key Use": https://www.iana.org/assignments/jose/jose.xhtml
 		return fmt.Errorf("invalid key use '%s'.  Must be \"sig\" or \"enc\"", *generateUseFlag)
 	}
+
 	if err != nil {
 		return fmt.Errorf("unable to generate key: %w", err)
 	}
@@ -46,7 +49,7 @@ func generate(args []string) error {
 
 	priv := jose.JSONWebKey{Key: privKey, KeyID: kid, Algorithm: *generateAlgFlag, Use: *generateUseFlag}
 
-	// Generate a canonical kid based on RFC 7638
+	// Generate a canonical kid based on RFC 7638.
 	if kid == "" {
 		thumb, err := priv.Thumbprint(crypto.SHA256)
 		if err != nil {
@@ -63,7 +66,7 @@ func generate(args []string) error {
 	pub := jose.JSONWebKey{Key: pubKey, KeyID: kid, Algorithm: *generateAlgFlag, Use: *generateUseFlag}
 
 	if priv.IsPublic() || !pub.IsPublic() || !priv.Valid() || !pub.Valid() {
-		// This should never happen
+		// This should never happen.
 		panic("invalid keys were generated")
 	}
 
@@ -71,6 +74,7 @@ func generate(args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal private key to JSON: %w", err)
 	}
+
 	pubJSON, err := pub.MarshalJSON()
 	if err != nil {
 		return fmt.Errorf("failed to marshal public key to JSON: %w", err)

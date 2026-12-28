@@ -52,7 +52,7 @@ var (
 	// permit. Using such an RSA key is also reported this way. A malformed
 	// key of a supported type does not match it, so it can be used to decide
 	// which keys to skip, as RFC 7517 Section 5 recommends for a JWK Set. The
-	// error may be wrapped, so it should be matched with errors.Is.
+	// error may be wrapped, so it should be matched with [errors.Is].
 	ErrUnsupportedKeyType = errors.New("go-jose/go-jose: unsupported key type/format")
 
 	// ErrInvalidKeySize indicates that the given key is not the correct size
@@ -76,7 +76,7 @@ var (
 	ErrMissingX5cHeader = errors.New("go-jose/go-jose: no x5c header present in message")
 
 	// ErrUnsupportedEllipticCurve indicates unsupported or unknown elliptic curve has been found. It wraps
-	// ErrUnsupportedKeyType, so an error matching it with errors.Is matches both.
+	// ErrUnsupportedKeyType, so an error matching it with [errors.Is] matches both.
 	ErrUnsupportedEllipticCurve = fmt.Errorf("%w: unsupported/unknown elliptic curve", ErrUnsupportedKeyType)
 
 	// ErrUnsupportedCriticalHeader is returned when a header is marked critical but not supported by go-jose.
@@ -85,7 +85,7 @@ var (
 	// errEmptyInput is returned when go-jose was asked to parse an empty string.
 	errEmptyInput = errors.New("go-jose/go-jose: empty input")
 
-	// ErrNotPublic indicates a private key was passed where a public key was expected
+	// ErrNotPublic indicates a private key was passed where a public key was expected.
 	ErrNotPublic = errors.New("go-jose/go-jose: public key was unexpectedly not public")
 
 	// ErrDuplicateHeaderParameter indicates the same header parameter name appeared in more than one of the header
@@ -128,28 +128,28 @@ var (
 	ErrRSAWorkLimit = errors.New("go-jose/go-jose: RSA work limit exceeded")
 )
 
-// Key management algorithms
+// Key management algorithms.
 const (
 	ED25519            = KeyAlgorithm("ED25519")
-	RSA1_5             = KeyAlgorithm("RSA1_5")             // RSA-PKCS1v1.5
-	RSA_OAEP           = KeyAlgorithm("RSA-OAEP")           // RSA-OAEP-SHA1
-	RSA_OAEP_256       = KeyAlgorithm("RSA-OAEP-256")       // RSA-OAEP-SHA256
-	RSA_OAEP_384       = KeyAlgorithm("RSA-OAEP-384")       // RSA-OAEP-SHA384 (W3C Web Cryptography API)
-	RSA_OAEP_512       = KeyAlgorithm("RSA-OAEP-512")       // RSA-OAEP-SHA512 (W3C Web Cryptography API)
-	A128KW             = KeyAlgorithm("A128KW")             // AES key wrap (128)
-	A192KW             = KeyAlgorithm("A192KW")             // AES key wrap (192)
-	A256KW             = KeyAlgorithm("A256KW")             // AES key wrap (256)
-	DIRECT             = KeyAlgorithm("dir")                // Direct encryption
-	ECDH_ES            = KeyAlgorithm("ECDH-ES")            // ECDH-ES
-	ECDH_ES_A128KW     = KeyAlgorithm("ECDH-ES+A128KW")     // ECDH-ES + AES key wrap (128)
-	ECDH_ES_A192KW     = KeyAlgorithm("ECDH-ES+A192KW")     // ECDH-ES + AES key wrap (192)
-	ECDH_ES_A256KW     = KeyAlgorithm("ECDH-ES+A256KW")     // ECDH-ES + AES key wrap (256)
-	A128GCMKW          = KeyAlgorithm("A128GCMKW")          // AES-GCM key wrap (128)
-	A192GCMKW          = KeyAlgorithm("A192GCMKW")          // AES-GCM key wrap (192)
-	A256GCMKW          = KeyAlgorithm("A256GCMKW")          // AES-GCM key wrap (256)
-	PBES2_HS256_A128KW = KeyAlgorithm("PBES2-HS256+A128KW") // PBES2 + HMAC-SHA256 + AES key wrap (128)
-	PBES2_HS384_A192KW = KeyAlgorithm("PBES2-HS384+A192KW") // PBES2 + HMAC-SHA384 + AES key wrap (192)
-	PBES2_HS512_A256KW = KeyAlgorithm("PBES2-HS512+A256KW") // PBES2 + HMAC-SHA512 + AES key wrap (256)
+	RSA1_5             = KeyAlgorithm("RSA1_5")             // RSA-PKCS1v1.5.
+	RSA_OAEP           = KeyAlgorithm("RSA-OAEP")           // RSA-OAEP-SHA1.
+	RSA_OAEP_256       = KeyAlgorithm("RSA-OAEP-256")       // RSA-OAEP-SHA256.
+	RSA_OAEP_384       = KeyAlgorithm("RSA-OAEP-384")       // RSA-OAEP-SHA384 (W3C Web Cryptography API).
+	RSA_OAEP_512       = KeyAlgorithm("RSA-OAEP-512")       // RSA-OAEP-SHA512 (W3C Web Cryptography API).
+	A128KW             = KeyAlgorithm("A128KW")             // AES key wrap (128).
+	A192KW             = KeyAlgorithm("A192KW")             // AES key wrap (192).
+	A256KW             = KeyAlgorithm("A256KW")             // AES key wrap (256).
+	DIRECT             = KeyAlgorithm("dir")                // Direct encryption.
+	ECDH_ES            = KeyAlgorithm("ECDH-ES")            // ECDH-ES.
+	ECDH_ES_A128KW     = KeyAlgorithm("ECDH-ES+A128KW")     // ECDH-ES + AES key wrap (128).
+	ECDH_ES_A192KW     = KeyAlgorithm("ECDH-ES+A192KW")     // ECDH-ES + AES key wrap (192).
+	ECDH_ES_A256KW     = KeyAlgorithm("ECDH-ES+A256KW")     // ECDH-ES + AES key wrap (256).
+	A128GCMKW          = KeyAlgorithm("A128GCMKW")          // AES-GCM key wrap (128).
+	A192GCMKW          = KeyAlgorithm("A192GCMKW")          // AES-GCM key wrap (192).
+	A256GCMKW          = KeyAlgorithm("A256GCMKW")          // AES-GCM key wrap (256).
+	PBES2_HS256_A128KW = KeyAlgorithm("PBES2-HS256+A128KW") // PBES2 + HMAC-SHA256 + AES key wrap (128).
+	PBES2_HS384_A192KW = KeyAlgorithm("PBES2-HS384+A192KW") // PBES2 + HMAC-SHA384 + AES key wrap (192).
+	PBES2_HS512_A256KW = KeyAlgorithm("PBES2-HS512+A256KW") // PBES2 + HMAC-SHA512 + AES key wrap (256).
 )
 
 // HPKE key management algorithms, which encrypt the content encryption key with HPKE using an elliptic curve. They are not
@@ -158,11 +158,11 @@ const (
 // Experimental: these implement draft-ietf-jose-hpke-encrypt-22, whose identifiers are registered with IANA. They may
 // be changed incompatibly, or removed, in any release until the draft is published as an RFC.
 const (
-	HPKE_0_KE = KeyAlgorithm("HPKE-0-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-128-GCM
-	HPKE_1_KE = KeyAlgorithm("HPKE-1-KE") // HPKE key encryption using P-384, HKDF-SHA384 and AES-256-GCM
-	HPKE_2_KE = KeyAlgorithm("HPKE-2-KE") // HPKE key encryption using P-521, HKDF-SHA512 and AES-256-GCM
-	HPKE_3_KE = KeyAlgorithm("HPKE-3-KE") // HPKE key encryption using X25519, HKDF-SHA256 and AES-128-GCM
-	HPKE_7_KE = KeyAlgorithm("HPKE-7-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-256-GCM
+	HPKE_0_KE = KeyAlgorithm("HPKE-0-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-128-GCM.
+	HPKE_1_KE = KeyAlgorithm("HPKE-1-KE") // HPKE key encryption using P-384, HKDF-SHA384 and AES-256-GCM.
+	HPKE_2_KE = KeyAlgorithm("HPKE-2-KE") // HPKE key encryption using P-521, HKDF-SHA512 and AES-256-GCM.
+	HPKE_3_KE = KeyAlgorithm("HPKE-3-KE") // HPKE key encryption using X25519, HKDF-SHA256 and AES-128-GCM.
+	HPKE_7_KE = KeyAlgorithm("HPKE-7-KE") // HPKE key encryption using P-256, HKDF-SHA256 and AES-256-GCM.
 )
 
 // HPKE integrated encryption algorithms, which encrypt the plaintext itself with HPKE. A JWE using one of them has no
@@ -172,12 +172,12 @@ const (
 // Experimental: these implement draft-ietf-jose-hpke-encrypt-22, whose identifiers are registered with IANA. They may
 // be changed incompatibly, or removed, in any release until the draft is published as an RFC.
 const (
-	HPKE_0 = KeyAlgorithm("HPKE-0") // HPKE integrated encryption using P-256, HKDF-SHA256 and AES-128-GCM
-	HPKE_1 = KeyAlgorithm("HPKE-1") // HPKE integrated encryption using P-384, HKDF-SHA384 and AES-256-GCM
-	HPKE_2 = KeyAlgorithm("HPKE-2") // HPKE integrated encryption using P-521, HKDF-SHA512 and AES-256-GCM
-	HPKE_3 = KeyAlgorithm("HPKE-3") // HPKE integrated encryption using X25519, HKDF-SHA256 and AES-128-GCM
-	HPKE_4 = KeyAlgorithm("HPKE-4") // HPKE integrated encryption using X25519, HKDF-SHA256 and ChaCha20-Poly1305
-	HPKE_7 = KeyAlgorithm("HPKE-7") // HPKE integrated encryption using P-256, HKDF-SHA256 and AES-256-GCM
+	HPKE_0 = KeyAlgorithm("HPKE-0") // HPKE integrated encryption using P-256, HKDF-SHA256 and AES-128-GCM.
+	HPKE_1 = KeyAlgorithm("HPKE-1") // HPKE integrated encryption using P-384, HKDF-SHA384 and AES-256-GCM.
+	HPKE_2 = KeyAlgorithm("HPKE-2") // HPKE integrated encryption using P-521, HKDF-SHA512 and AES-256-GCM.
+	HPKE_3 = KeyAlgorithm("HPKE-3") // HPKE integrated encryption using X25519, HKDF-SHA256 and AES-128-GCM.
+	HPKE_4 = KeyAlgorithm("HPKE-4") // HPKE integrated encryption using X25519, HKDF-SHA256 and ChaCha20-Poly1305.
+	HPKE_7 = KeyAlgorithm("HPKE-7") // HPKE integrated encryption using P-256, HKDF-SHA256 and AES-256-GCM.
 )
 
 // Post-quantum key management algorithms, which encrypt the content encryption key with HPKE using SHAKE256 and
@@ -186,17 +186,17 @@ const (
 // Experimental: these implement draft-ietf-jose-hpke-pq-pqt-02, whose identifiers are not yet registered with IANA.
 // They may be changed incompatibly, or removed, in any release until the draft is published as an RFC.
 const (
-	HPKE_8_KE  = KeyAlgorithm("HPKE-8-KE")  // HPKE key encryption using MLKEM768-P256
-	HPKE_9_KE  = KeyAlgorithm("HPKE-9-KE")  // HPKE key encryption using MLKEM768-X25519
-	HPKE_10_KE = KeyAlgorithm("HPKE-10-KE") // HPKE key encryption using MLKEM1024-P384
-	HPKE_12_KE = KeyAlgorithm("HPKE-12-KE") // HPKE key encryption using ML-KEM-768
-	HPKE_13_KE = KeyAlgorithm("HPKE-13-KE") // HPKE key encryption using ML-KEM-1024
+	HPKE_8_KE  = KeyAlgorithm("HPKE-8-KE")  // HPKE key encryption using MLKEM768-P256.
+	HPKE_9_KE  = KeyAlgorithm("HPKE-9-KE")  // HPKE key encryption using MLKEM768-X25519.
+	HPKE_10_KE = KeyAlgorithm("HPKE-10-KE") // HPKE key encryption using MLKEM1024-P384.
+	HPKE_12_KE = KeyAlgorithm("HPKE-12-KE") // HPKE key encryption using ML-KEM-768.
+	HPKE_13_KE = KeyAlgorithm("HPKE-13-KE") // HPKE key encryption using ML-KEM-1024.
 )
 
-// Signature algorithms
+// Signature algorithms.
 const (
 	// EdDSA is the polymorphic Edwards-curve identifier from RFC 8037. RFC 9864
-	// Section 4.1.2 marks it deprecated in the IANA registry in favour of the
+	// Section 4.1.2 marks it deprecated in the IANA registry in favor of the
 	// fully-specified Ed25519 below, because "EdDSA" alone does not say which
 	// curve is in use and so cannot be negotiated. It stays fully supported here
 	// for compatibility, which is why it carries no Deprecated marker: that would
@@ -208,71 +208,71 @@ const (
 	// RFC 9864 also registers Ed448, which is not implemented here because the
 	// standard library has no Ed448.
 	Ed25519   = SignatureAlgorithm("Ed25519")
-	HS256     = SignatureAlgorithm("HS256")     // HMAC using SHA-256
-	HS384     = SignatureAlgorithm("HS384")     // HMAC using SHA-384
-	HS512     = SignatureAlgorithm("HS512")     // HMAC using SHA-512
-	RS256     = SignatureAlgorithm("RS256")     // RSASSA-PKCS-v1.5 using SHA-256
-	RS384     = SignatureAlgorithm("RS384")     // RSASSA-PKCS-v1.5 using SHA-384
-	RS512     = SignatureAlgorithm("RS512")     // RSASSA-PKCS-v1.5 using SHA-512
-	ES256     = SignatureAlgorithm("ES256")     // ECDSA using P-256 and SHA-256
-	ES384     = SignatureAlgorithm("ES384")     // ECDSA using P-384 and SHA-384
-	ES512     = SignatureAlgorithm("ES512")     // ECDSA using P-521 and SHA-512
-	PS256     = SignatureAlgorithm("PS256")     // RSASSA-PSS using SHA256 and MGF1-SHA256
-	PS384     = SignatureAlgorithm("PS384")     // RSASSA-PSS using SHA384 and MGF1-SHA384
-	PS512     = SignatureAlgorithm("PS512")     // RSASSA-PSS using SHA512 and MGF1-SHA512
-	ML_DSA_44 = SignatureAlgorithm("ML-DSA-44") // ML-DSA-44 (FIPS 204, RFC 9964), requires Go 1.27 or later
-	ML_DSA_65 = SignatureAlgorithm("ML-DSA-65") // ML-DSA-65 (FIPS 204, RFC 9964), requires Go 1.27 or later
-	ML_DSA_87 = SignatureAlgorithm("ML-DSA-87") // ML-DSA-87 (FIPS 204, RFC 9964), requires Go 1.27 or later
+	HS256     = SignatureAlgorithm("HS256")     // HMAC using SHA-256.
+	HS384     = SignatureAlgorithm("HS384")     // HMAC using SHA-384.
+	HS512     = SignatureAlgorithm("HS512")     // HMAC using SHA-512.
+	RS256     = SignatureAlgorithm("RS256")     // RSASSA-PKCS-v1.5 using SHA-256.
+	RS384     = SignatureAlgorithm("RS384")     // RSASSA-PKCS-v1.5 using SHA-384.
+	RS512     = SignatureAlgorithm("RS512")     // RSASSA-PKCS-v1.5 using SHA-512.
+	ES256     = SignatureAlgorithm("ES256")     // ECDSA using P-256 and SHA-256.
+	ES384     = SignatureAlgorithm("ES384")     // ECDSA using P-384 and SHA-384.
+	ES512     = SignatureAlgorithm("ES512")     // ECDSA using P-521 and SHA-512.
+	PS256     = SignatureAlgorithm("PS256")     // RSASSA-PSS using SHA256 and MGF1-SHA256.
+	PS384     = SignatureAlgorithm("PS384")     // RSASSA-PSS using SHA384 and MGF1-SHA384.
+	PS512     = SignatureAlgorithm("PS512")     // RSASSA-PSS using SHA512 and MGF1-SHA512.
+	ML_DSA_44 = SignatureAlgorithm("ML-DSA-44") // ML-DSA-44 (FIPS 204, RFC 9964), requires Go 1.27 or later.
+	ML_DSA_65 = SignatureAlgorithm("ML-DSA-65") // ML-DSA-65 (FIPS 204, RFC 9964), requires Go 1.27 or later.
+	ML_DSA_87 = SignatureAlgorithm("ML-DSA-87") // ML-DSA-87 (FIPS 204, RFC 9964), requires Go 1.27 or later.
 )
 
-// Content encryption algorithms
+// Content encryption algorithms.
 const (
-	A128CBC_HS256 = ContentEncryption("A128CBC-HS256") // AES-CBC + HMAC-SHA256 (128)
-	A192CBC_HS384 = ContentEncryption("A192CBC-HS384") // AES-CBC + HMAC-SHA384 (192)
-	A256CBC_HS512 = ContentEncryption("A256CBC-HS512") // AES-CBC + HMAC-SHA512 (256)
-	A128GCM       = ContentEncryption("A128GCM")       // AES-GCM (128)
-	A192GCM       = ContentEncryption("A192GCM")       // AES-GCM (192)
-	A256GCM       = ContentEncryption("A256GCM")       // AES-GCM (256)
+	A128CBC_HS256 = ContentEncryption("A128CBC-HS256") // AES-CBC + HMAC-SHA256 (128).
+	A192CBC_HS384 = ContentEncryption("A192CBC-HS384") // AES-CBC + HMAC-SHA384 (192).
+	A256CBC_HS512 = ContentEncryption("A256CBC-HS512") // AES-CBC + HMAC-SHA512 (256).
+	A128GCM       = ContentEncryption("A128GCM")       // AES-GCM (128).
+	A192GCM       = ContentEncryption("A192GCM")       // AES-GCM (192).
+	A256GCM       = ContentEncryption("A256GCM")       // AES-GCM (256).
 )
 
-// Compression algorithms
+// Compression algorithms.
 const (
-	NONE    = CompressionAlgorithm("")    // No compression
-	DEFLATE = CompressionAlgorithm("DEF") // DEFLATE (RFC 1951)
+	NONE    = CompressionAlgorithm("")    // No compression.
+	DEFLATE = CompressionAlgorithm("DEF") // DEFLATE (RFC 1951).
 )
 
-// A key in the protected header of a JWS object. Use of the Header...
+// HeaderKey is a key in the protected header of a JWS object. Use of the Header...
 // constants is preferred to enhance type safety.
 type HeaderKey string
 
 const (
-	HeaderType        = "typ" // string
-	HeaderContentType = "cty" // string
+	HeaderType        = "typ" // string.
+	HeaderContentType = "cty" // string.
 
 	// These are set by go-jose and shouldn't need to be set by consumers of the
 	// library.
-	headerAlgorithm   = "alg"  // string
-	headerEncryption  = "enc"  // ContentEncryption
-	headerCompression = "zip"  // CompressionAlgorithm
-	headerCritical    = "crit" // []string
+	headerAlgorithm   = "alg"  // string.
+	headerEncryption  = "enc"  // ContentEncryption.
+	headerCompression = "zip"  // CompressionAlgorithm.
+	headerCritical    = "crit" // []string.
 
-	headerAPU = "apu" // *byteBuffer
-	headerAPV = "apv" // *byteBuffer
-	headerEPK = "epk" // *JSONWebKey
-	headerIV  = "iv"  // *byteBuffer
-	headerTag = "tag" // *byteBuffer
-	headerX5c = "x5c" // []*x509.Certificate
+	headerAPU = "apu" // *byteBuffer.
+	headerAPV = "apv" // *byteBuffer.
+	headerEPK = "epk" // *JSONWebKey.
+	headerIV  = "iv"  // *byteBuffer.
+	headerTag = "tag" // *byteBuffer.
+	headerX5c = "x5c" // []*x509.Certificate.
 
-	headerJWK   = "jwk"   // *JSONWebKey
-	headerKeyID = "kid"   // string
-	headerNonce = "nonce" // string
-	headerB64   = "b64"   // bool
+	headerJWK   = "jwk"   // *JSONWebKey.
+	headerKeyID = "kid"   // string.
+	headerNonce = "nonce" // string.
+	headerB64   = "b64"   // bool.
 
-	headerP2C = "p2c" // *byteBuffer (int)
-	headerP2S = "p2s" // *byteBuffer ([]byte)
+	headerP2C = "p2c" // *byteBuffer (int).
+	headerP2S = "p2s" // *byteBuffer ([]byte).
 
-	headerEK    = "ek"     // *byteBuffer
-	headerPSKID = "psk_id" // *byteBuffer
+	headerEK    = "ek"     // *byteBuffer.
+	headerPSKID = "psk_id" // *byteBuffer.
 )
 
 // supportedCritical is the set of supported extensions that are understood and processed.
@@ -332,6 +332,7 @@ func (h Header) Certificates(opts x509.VerifyOptions) ([][]*x509.Certificate, er
 	}
 
 	leaf := h.certificates[0]
+
 	if opts.Intermediates == nil {
 		opts.Intermediates = x509.NewCertPool()
 		for _, intermediate := range h.certificates[1:] {
@@ -373,6 +374,7 @@ func (parsed rawHeader) set(k HeaderKey, v any) error {
 	}
 
 	parsed[k] = makeRawMessage(b)
+
 	return nil
 }
 
@@ -382,11 +384,14 @@ func (parsed rawHeader) getString(k HeaderKey) string {
 	if !ok || v == nil {
 		return ""
 	}
+
 	var s string
+
 	err := json.Unmarshal(*v, &s)
 	if err != nil {
 		return ""
 	}
+
 	return s
 }
 
@@ -397,11 +402,14 @@ func (parsed rawHeader) getByteBuffer(k HeaderKey) (*byteBuffer, error) {
 	if v == nil {
 		return nil, nil
 	}
+
 	var bb *byteBuffer
+
 	err := json.Unmarshal(*v, &bb)
 	if err != nil {
 		return nil, err
 	}
+
 	return bb, nil
 }
 
@@ -441,6 +449,7 @@ func (parsed rawHeader) getEPK() (*JSONWebKey, error) {
 	if err := epk.unmarshalJSON(*v, false, Limits{}); err != nil {
 		return nil, err
 	}
+
 	return epk, nil
 }
 
@@ -478,10 +487,12 @@ func (parsed rawHeader) getCritical() ([]string, error) {
 	}
 
 	var q []string
+
 	err := json.Unmarshal(*v, &q)
 	if err != nil {
 		return nil, err
 	}
+
 	return q, nil
 }
 
@@ -521,7 +532,7 @@ func isJSONObject(data []byte) bool {
 	return false
 }
 
-// checkExtraHeaders reports whether caller-supplied extra headers can be honoured as given. The reserved names
+// checkExtraHeaders reports whether caller-supplied extra headers can be honored as given. The reserved names
 // are the ones the signer or encrypter determines for itself: they are seeded into the protected header and the
 // extra headers are then copied over the top, so a caller-supplied value replaces what the operation actually
 // did. The result is signed or authenticated over the header as supplied, leaving a message which is internally
@@ -565,7 +576,7 @@ func (parsed rawHeader) checkNoCritical() error {
 }
 
 // checkSupportedCritical verifies there are no unsupported critical headers.
-// Supported headers are passed in as a set: map of names to empty structs
+// Supported headers are passed in as a set: map of names to empty structs.
 func (parsed rawHeader) checkSupportedCritical(supported map[string]struct{}) error {
 	crit, err := parsed.getCritical()
 	if err != nil {
@@ -589,10 +600,12 @@ func (parsed rawHeader) getP2C() (int, error) {
 	}
 
 	var p2c int
+
 	err := json.Unmarshal(*v, &p2c)
 	if err != nil {
 		return 0, err
 	}
+
 	return p2c, nil
 }
 
@@ -609,21 +622,24 @@ func (parsed rawHeader) getB64() (bool, error) {
 	}
 
 	var b64 bool
+
 	err := json.Unmarshal(*v, &b64)
 	if err != nil {
 		return true, err
 	}
+
 	return b64, nil
 }
 
 // sanitized produces a cleaned-up header object from the raw JSON.
-func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) {
+func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) { //nolint:gocyclo // The checks are easier to audit together.
 	h.limits = limits
 
 	for k, v := range parsed {
 		if v == nil {
 			continue
 		}
+
 		switch k {
 		case headerJWK:
 			// RFC 7515 Section 4.1.3 and RFC 7516 Section 4.1.5: the "jwk"
@@ -631,43 +647,53 @@ func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) {
 			// sign the JWS or encrypt the JWE. Reject private key material
 			// before parsing it.
 			jwk := new(JSONWebKey)
+
 			err = jwk.unmarshalJSON(*v, false, limits)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal JWK: %w", err)
 				return
 			}
+
 			h.JSONWebKey = jwk
 		case headerKeyID:
 			var s string
+
 			err = json.Unmarshal(*v, &s)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal key ID: %v: %#v", err, string(*v))
 				return
 			}
+
 			h.KeyID = s
 		case headerAlgorithm:
 			var s string
+
 			err = json.Unmarshal(*v, &s)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal algorithm: %v: %#v", err, string(*v))
 				return
 			}
+
 			h.Algorithm = s
 		case headerNonce:
 			var s string
+
 			err = json.Unmarshal(*v, &s)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal nonce: %v: %#v", err, string(*v))
 				return
 			}
+
 			h.Nonce = s
 		case headerX5c:
 			c := []string{}
+
 			err = json.Unmarshal(*v, &c)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal x5c header: %v: %#v", err, string(*v))
 				return
 			}
+
 			h.certificates, err = parseCertificateChain(c, limits)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal x5c header: %v: %#v", err, string(*v))
@@ -677,19 +703,23 @@ func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) {
 			if h.ExtraHeaders == nil {
 				h.ExtraHeaders = map[HeaderKey]any{}
 			}
+
 			var v2 any
+
 			err = json.Unmarshal(*v, &v2)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal value: %v: %#v", err, string(*v))
 				return
 			}
+
 			h.ExtraHeaders[k] = v2
 		}
 	}
+
 	return
 }
 
-// marshalHeaderValue serializes the value of a header parameter. A JWK is subject to the given limits, where json.Marshal
+// marshalHeaderValue serializes the value of a header parameter. A JWK is subject to the given limits, where [json.Marshal]
 // would have it subject to the defaults.
 func marshalHeaderValue(v any, limits Limits) (json.RawMessage, error) {
 	switch key := v.(type) {
@@ -726,6 +756,7 @@ func parseCertificateChain(chain []string, limits Limits) ([]*x509.Certificate, 
 			return nil, err
 		}
 	}
+
 	return out, nil
 }
 
@@ -780,21 +811,21 @@ func (parsed rawHeader) merge(src *rawHeader) {
 	}
 }
 
-// Get JOSE name of curve
+// Get JOSE name of curve.
 func curveName(crv elliptic.Curve) (string, error) {
 	switch crv {
 	case elliptic.P256():
-		return "P-256", nil
+		return crvP256, nil
 	case elliptic.P384():
-		return "P-384", nil
+		return crvP384, nil
 	case elliptic.P521():
-		return "P-521", nil
+		return crvP521, nil
 	default:
 		return "", ErrUnsupportedEllipticCurve
 	}
 }
 
-// Get size of curve in bytes
+// Get size of curve in bytes.
 func curveSize(crv elliptic.Curve) int {
 	bits := crv.Params().BitSize
 

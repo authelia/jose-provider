@@ -30,7 +30,7 @@ import (
 	"authelia.com/provider/jose/internal/json"
 )
 
-// Test chain of two X.509 certificates
+// Test chain of two X.509 certificates.
 var testCertificates, _ = x509.ParseCertificates(fromBase64Bytes(`
 MIIDfDCCAmSgAwIBAgIJANWAkzF7PA8/MA0GCSqGSIb3DQEBCwUAMFUxCzAJ
 BgNVBAYTAlVTMQswCQYDVQQIEwJDQTEQMA4GA1UEChMHY2VydGlnbzEQMA4G
@@ -76,6 +76,7 @@ func TestCurveSize(t *testing.T) {
 	size256 := curveSize(elliptic.P256())
 	size384 := curveSize(elliptic.P384())
 	size521 := curveSize(elliptic.P521())
+
 	assert.Equal(t, 32, size256, "P-256 have 32 bytes")
 	assert.Equal(t, 48, size384, "P-384 have 48 bytes")
 	assert.Equal(t, 66, size521, "P-521 have 66 bytes")
@@ -97,8 +98,8 @@ func TestRoundtripRsaPrivate(t *testing.T) {
 }
 
 func TestRoundtripRsaPrivatePrecomputed(t *testing.T) {
-	// Isolate a shallow copy of the rsaTestKey to avoid polluting it with Precompute
-	localKey := &(*rsaTestKey)
+	// Isolate a shallow copy of the rsaTestKey to avoid polluting it with Precompute.
+	localKey := &(*rsaTestKey) //nolint:staticcheck // TODO: This is not a copy, so Precompute changes rsaTestKey.
 	localKey.Precompute()
 
 	jwk, err := fromRsaPrivateKey(localKey, Limits{})
@@ -233,6 +234,7 @@ func TestRoundtripX509(t *testing.T) {
 			require.NoError(t, err)
 
 			var jwk2 JSONWebKey
+
 			err = jwk2.UnmarshalJSON(jsonbar)
 			require.NoError(t, err)
 
@@ -265,7 +267,7 @@ func TestRoundtripX509Hex(t *testing.T) {
 	"x5t#S256": "MjAzMjRhNGI5MmYxMjI2OGVmOWFlMDI1ZmQ1Yzc5ZDE1OGZmNzQ1NzQwMDkyMTk2ZTgzNTNjMDAzMTUxNzUxMQ"
 }`
 
-	// json output
+	// json output.
 	var output = `{
 	"kty":"RSA",
 	"kid":"bar",
@@ -281,6 +283,7 @@ func TestRoundtripX509Hex(t *testing.T) {
 	}`
 
 	var jwk2 JSONWebKey
+
 	err := jwk2.UnmarshalJSON([]byte(hexJWK))
 	require.NoError(t, err)
 
@@ -294,19 +297,23 @@ func TestRoundtripX509Hex(t *testing.T) {
 }
 
 func TestCertificatesURL(t *testing.T) {
-	var urlJWK = `{
+	var (
+		urlJWK = `{
    "kty":"RSA",
    "n":"u7LUr30Mhrh8N79-H4rKiHQ123q6xaBZPYbf1nV4GM19rizSnbEfyebG1kpfCv-XY6c499XiM6lOvcPL-0goTOcfW6Lg7AAR895GbnMeXEmnxICaI8rAZHK6t1WPmiWp82y_qhK2F_pYUaT3GSuiTFiMGq_GNwdpWuMlsInnnMNv1nxFbxtDPwzmCp0fEBxbH5d1EtXZwTPOHMyj8rfa-NIA5Nl4h_5RrbOWveKwBr26_CDAratJgOWh9xcd5g0ot_uDGcMoAgB6xeTuYklfaxCPptvu49kvoxw1J71fp6nKW_ZuhDRAp2F_BQ9inKpTo05sPLJg8tPTdjaeouOuJQ",
    "e":"AQAB",
    "x5u": "https://example.com/keys.json"
 }`
-	var jwk2 JSONWebKey
+		jwk2 JSONWebKey
+	)
+
 	err := jwk2.UnmarshalJSON([]byte(urlJWK))
 	require.NoError(t, err)
 	require.Equal(t, "https://example.com/keys.json", jwk2.CertificatesURL.String())
 
 	js, err := jwk2.MarshalJSON()
 	require.NoError(t, err)
+
 	var j1, j2 map[string]any
 	require.NoError(t, json.Unmarshal(js, &j1))
 	require.NoError(t, json.Unmarshal([]byte(urlJWK), &j2))
@@ -318,25 +325,26 @@ func TestCertificatesURL(t *testing.T) {
    "e":"AQAB",
    "x5u": "://example.com/keys.json"
 }`
+
 	err = jwk2.UnmarshalJSON([]byte(invalidURLJWK))
 	require.Equal(t, "go-jose/go-jose: invalid JWK, x5u header is invalid URL: parse \"://example.com/keys.json\": missing protocol scheme", err.Error())
 }
 
 func TestInvalidThumbprintsX509(t *testing.T) {
-	// Too short
+	// Too short.
 	jwk := JSONWebKey{
 		Key:                         rsaTestKey,
 		KeyID:                       "bar",
 		Algorithm:                   "foo",
 		Certificates:                testCertificates,
-		CertificateThumbprintSHA1:   []byte{0x01}, // invalid length
-		CertificateThumbprintSHA256: []byte{0x02}, // invalid length
+		CertificateThumbprintSHA1:   []byte{0x01}, // invalid length.
+		CertificateThumbprintSHA256: []byte{0x02}, // invalid length.
 	}
 
 	_, err := jwk.MarshalJSON()
 	assert.Error(t, err, "should not marshal JWK with too short thumbprints")
 
-	// Mismatched (leaf has different sum)
+	// Mismatched (leaf has different sum).
 	sha1sum := sha1.Sum(nil)
 	jwk.CertificateThumbprintSHA1 = sha1sum[:]
 	sha256sum := sha256.Sum256(nil)
@@ -345,7 +353,7 @@ func TestInvalidThumbprintsX509(t *testing.T) {
 	_, err = jwk.MarshalJSON()
 	assert.Error(t, err, "should not marshal JWK with mismatched thumbprints")
 
-	// Too short
+	// Too short.
 	shortThumbprints := []byte(`{
   "kty": "RSA",
   "kid": "bar",
@@ -365,7 +373,7 @@ func TestInvalidThumbprintsX509(t *testing.T) {
   "x5t#S256": "IDJKS5LxImjvmuAl_Vx50Vj_dFdACSGW6DU8ADF"
 }`)
 
-	// Mismatched (leaf has different sum)
+	// Mismatched (leaf has different sum).
 	mismatchedThumbprints := []byte(`{
   "kty": "RSA",
   "kid": "bar",
@@ -386,6 +394,7 @@ func TestInvalidThumbprintsX509(t *testing.T) {
 }`)
 
 	var jwk2 JSONWebKey
+
 	err = jwk2.UnmarshalJSON(mismatchedThumbprints)
 	assert.Error(t, err, "should not unmarshal JWK with mismatched thumbprints")
 
@@ -422,6 +431,7 @@ func TestKeyMismatchX509(t *testing.T) {
 		raw, _ := jwk.MarshalJSON()
 
 		var jwk2 JSONWebKey
+
 		err := jwk2.UnmarshalJSON(raw)
 		assert.Error(t, err, "should not unmarshal JWK with key/cert mismatch")
 	}
@@ -452,6 +462,7 @@ func TestMarshalUnmarshal(t *testing.T) {
 			assert.NoError(t, err, "problem marshaling i=%v", i)
 
 			var jwk2 JSONWebKey
+
 			err = jwk2.UnmarshalJSON(jsonbar)
 			require.NoError(t, err, "problem unmarshalling i=%v", i)
 
@@ -459,11 +470,11 @@ func TestMarshalUnmarshal(t *testing.T) {
 			require.NoError(t, err, "problem marshaling i=%v", i)
 
 			assert.Equal(t, jsonbar2, jsonbar, "roundtrip should not lose information i=%v", i)
-			assert.Equal(t, kid, jwk2.KeyID, "kid did not roundtrip JSON marshalling i=%v", i)
+			assert.Equal(t, kid, jwk2.KeyID, "kid did not roundtrip JSON marshaling i=%v", i)
 
-			assert.Equal(t, "foo", jwk2.Algorithm, "alg did not roundtrip JSON marshalling i=%v", i)
+			assert.Equal(t, "foo", jwk2.Algorithm, "alg did not roundtrip JSON marshaling i=%v", i)
 
-			assert.Equal(t, use, jwk2.Use, "use did not roundtrip JSON marshalling i=%v", i)
+			assert.Equal(t, use, jwk2.Use, "use did not roundtrip JSON marshaling i=%v", i)
 		}
 	}
 }
@@ -479,18 +490,23 @@ func TestMarshalNonPointer(t *testing.T) {
 		"kty": "RSA",
 		"n": "` + n + `"
 	}`)
+
 	var parsedKey JSONWebKey
+
 	err := json.Unmarshal(keyJSON, &parsedKey)
 	if !assert.NoError(t, err, "Error unmarshalling key") {
 		return
 	}
+
 	ek := EmbedsKey{
 		Key: parsedKey,
 	}
+
 	out, err := json.Marshal(ek)
-	if !assert.NoError(t, err, "Error marshalling JSON") {
+	if !assert.NoError(t, err, "Error marshaling JSON") {
 		return
 	}
+
 	expected := "{\"Key\":{\"kty\":\"RSA\",\"n\":\"" + n + "\",\"e\":\"AQAB\"}}"
 	assert.Equal(t, expected, string(out), "Failed to marshal embedded non-pointer JWK properly: %v", string(out))
 }
@@ -502,30 +518,30 @@ func TestMarshalUnmarshalInvalid(t *testing.T) {
 	invalidCoord[0] = 1
 
 	keys := []any{
-		// Empty keys
+		// Empty keys.
 		&rsa.PrivateKey{},
 		&ecdsa.PrivateKey{},
-		// Invalid keys
+		// Invalid keys.
 		&ecdsa.PrivateKey{
 			PublicKey: ecdsa.PublicKey{
-				// Missing values in pub key
+				// Missing values in pub key.
 				Curve: elliptic.P256(),
 			},
 		},
 		&ecdsa.PrivateKey{
 			PublicKey: ecdsa.PublicKey{
-				// Invalid curve
+				// Invalid curve.
 				Curve: nil,
 				X:     ecTestKey256.X,
 				Y:     ecTestKey256.Y,
 			},
 		},
 		&ecdsa.PrivateKey{
-			// Valid pub key, but missing priv key values
+			// Valid pub key, but missing priv key values.
 			PublicKey: ecTestKey256.PublicKey,
 		},
 		&ecdsa.PrivateKey{
-			// Invalid pub key, values too large
+			// Invalid pub key, values too large.
 			PublicKey: ecdsa.PublicKey{
 				Curve: ecTestKey256.Curve,
 				X:     big.NewInt(0).SetBytes(invalidCoord),
@@ -545,16 +561,16 @@ func TestMarshalUnmarshalInvalid(t *testing.T) {
 
 func TestWebKeyVectorsInvalid(t *testing.T) {
 	keys := []string{
-		// Invalid JSON
+		// Invalid JSON.
 		"{X",
-		// Empty key
+		// Empty key.
 		"{}",
-		// Invalid RSA keys
+		// Invalid RSA keys.
 		`{"kty":"RSA"}`,
 		`{"kty":"RSA","e":""}`,
 		`{"kty":"RSA","e":"XXXX"}`,
 		`{"kty":"RSA","d":"XXXX"}`,
-		// Invalid EC keys
+		// Invalid EC keys.
 		`{"kty":"EC","crv":"ABC"}`,
 		`{"kty":"EC","crv":"P-256"}`,
 		`{"kty":"EC","crv":"P-256","d":"XXX"}`,
@@ -564,6 +580,7 @@ func TestWebKeyVectorsInvalid(t *testing.T) {
 
 	for _, key := range keys {
 		var jwk2 JSONWebKey
+
 		err := jwk2.UnmarshalJSON([]byte(key))
 		assert.Error(t, err, "managed to parse invalid key: %v", key)
 	}
@@ -572,6 +589,7 @@ func TestWebKeyVectorsInvalid(t *testing.T) {
 // TestJWKUnsupported checks for an error when parsing a JWK with an unsupported key type.
 func TestJWKUnsupported(t *testing.T) {
 	var jwk JSONWebKey
+
 	err := jwk.UnmarshalJSON([]byte(`{"kty": "XXX"}`))
 	assert.Same(t, ErrUnsupportedKeyType, err, "expected ErrUnsupportedKeyType, got: %v", err)
 }
@@ -1118,9 +1136,9 @@ func TestRSAJWKRejectsInvalidExponent(t *testing.T) {
 	assert.Error(t, err, "UnmarshalJSON accepted an exponent of 2^31")
 }
 
-// Test vectors from RFC 7520
+// Test vectors from RFC 7520.
 var cookbookJWKs = []string{
-	// EC Public
+	// EC Public.
 	stripWhitespace(`{
      "kty": "EC",
      "kid": "bilbo.baggins@hobbiton.example",
@@ -1132,7 +1150,7 @@ var cookbookJWKs = []string{
          SsUdaQkAgDPrwQrJmbnX9cwlGfP-HqHZR1"
    }`),
 
-	//ED Private
+	// ED Private.
 	stripWhitespace(`{
      "kty": "OKP",
      "crv": "Ed25519",
@@ -1140,7 +1158,7 @@ var cookbookJWKs = []string{
      "d": "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"
    }`),
 
-	// EC Private
+	// EC Private.
 	stripWhitespace(`{
      "kty": "EC",
      "kid": "bilbo.baggins@hobbiton.example",
@@ -1154,7 +1172,7 @@ var cookbookJWKs = []string{
            KipQrCW9CGZH3T4ubpnoTKLDYJ_fF3_rJt"
    }`),
 
-	// RSA Public
+	// RSA Public.
 	stripWhitespace(`{
      "kty": "RSA",
      "kid": "bilbo.baggins@hobbiton.example",
@@ -1169,7 +1187,7 @@ var cookbookJWKs = []string{
      "e": "AQAB"
    }`),
 
-	// RSA Private
+	// RSA Private.
 	stripWhitespace(`{"kty":"RSA",
       "kid":"juliet@capulet.lit",
       "use":"enc",
@@ -1202,7 +1220,7 @@ var cookbookJWKs = []string{
            abu9V0-Py4dQ57_bapoKRu1R90bvuFnU63SHWEFglZQvJDMeAvmj4sm-Fp0o
            Yu_neotgQ0hzbI5gry7ajdYy9-2lNx_76aBZoOUu9HCJ-UsfSOI8"}`),
 
-	// X.509 Certificate Chain
+	// X.509 Certificate Chain.
 	stripWhitespace(`{"kty":"RSA",
       "use":"sig",
       "kid":"1b94c",
@@ -1235,7 +1253,7 @@ var cookbookJWKs = []string{
            gawR+N5MDtdPTEQ0XfIBc2cJEUyMTY5MPvACWpkA6SdS4xSvdXK3IVfOWA=="]}`),
 }
 
-// SHA-256 thumbprints of the above keys, hex-encoded
+// SHA-256 thumbprints of the above keys, hex-encoded.
 var cookbookJWKThumbprints = []string{
 	"747ae2dd2003664aeeb21e4753fe7402846170a16bc8df8f23a8cf06d3cbe793",
 	"90facafea9b1556698540f70c0117a22ea37bd5cf3ed3c47093c1707282b4b89",
@@ -1248,6 +1266,7 @@ var cookbookJWKThumbprints = []string{
 func TestWebKeyVectorsValid(t *testing.T) {
 	for _, key := range cookbookJWKs {
 		var jwk2 JSONWebKey
+
 		err := jwk2.UnmarshalJSON([]byte(key))
 		assert.NoError(t, err, "unable to parse valid key: %v", key)
 	}
@@ -1349,6 +1368,7 @@ func (f *fakeOpaqueSigner) SignPayload(payload []byte, alg SignatureAlgorithm) (
 func TestThumbprint(t *testing.T) {
 	for i, key := range cookbookJWKs {
 		var jwk2 JSONWebKey
+
 		err := jwk2.UnmarshalJSON([]byte(key))
 		assert.NoError(t, err, "unable to parse valid key: %v", key)
 
@@ -1364,6 +1384,7 @@ func TestThumbprint(t *testing.T) {
 			jwk2.Key = &fakeOpaqueSigner{signer}
 			otp, err := jwk2.Thumbprint(crypto.SHA256)
 			assert.NoError(t, err, "unable to compute thumbprint with an OpaqueSigner: %v", key)
+
 			otpHex := hex.EncodeToString(otp)
 			if cookbookJWKThumbprints[i] != otpHex {
 				assert.Failf(t, "unexpected result", "incorrect OpaqueSigner thumbprint: %v cookbookJWKThumbprints[i]=%v otpHex=%v", i, cookbookJWKThumbprints[i], otpHex)
@@ -1375,17 +1396,21 @@ func TestThumbprint(t *testing.T) {
 func TestMarshalUnmarshalJWKSet(t *testing.T) {
 	jwk1 := JSONWebKey{Key: rsaTestKey, KeyID: "ABCDEFG", Algorithm: "foo"}
 	jwk2 := JSONWebKey{Key: rsaTestKey, KeyID: "GFEDCBA", Algorithm: "foo"}
+
 	var set JSONWebKeySet
+
 	set.Keys = append(set.Keys, jwk1)
 	set.Keys = append(set.Keys, jwk2)
 
 	jsonbar, err := json.Marshal(&set)
-	assert.NoError(t, err, "problem marshalling set")
+	assert.NoError(t, err, "problem marshaling set")
+
 	var set2 JSONWebKeySet
+
 	err = json.Unmarshal(jsonbar, &set2)
 	require.NoError(t, err, "problem unmarshalling set")
 	jsonbar2, err := json.Marshal(&set2)
-	require.NoError(t, err, "problem marshalling set")
+	require.NoError(t, err, "problem marshaling set")
 	assert.Equal(t, jsonbar2, jsonbar, "roundtrip should not lose information")
 }
 
@@ -1661,7 +1686,9 @@ func TestNewJSONWebKeySet(t *testing.T) {
 func TestJWKSetKey(t *testing.T) {
 	jwk1 := JSONWebKey{Key: rsaTestKey, KeyID: "ABCDEFG", Algorithm: "foo"}
 	jwk2 := JSONWebKey{Key: rsaTestKey, KeyID: "GFEDCBA", Algorithm: "foo"}
+
 	var set JSONWebKeySet
+
 	set.Keys = append(set.Keys, jwk1)
 	set.Keys = append(set.Keys, jwk2)
 	k := set.Key("ABCDEFG")
@@ -1677,6 +1704,7 @@ func TestJWKSymmetricKey(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(sample1), &jwk1))
 
 	assert.Equal(t, "A128KW", jwk1.Algorithm, "expected Algorithm to be A128KW, but was '%s'", jwk1.Algorithm)
+
 	expected1 := fromHexBytes("19ac2082e1721ab58a6afec05f854a52")
 	assert.Equal(t, expected1, jwk1.Key.([]byte))
 
@@ -1684,6 +1712,7 @@ func TestJWKSymmetricKey(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(sample2), &jwk2))
 
 	assert.Equal(t, "HMAC key used in JWS spec Appendix A.1 example", jwk2.KeyID, "expected KeyID to be 'HMAC key used in JWS spec Appendix A.1 example', but was '%s'", jwk2.KeyID)
+
 	expected2 := fromHexBytes(`
     0323354b2b0fa5bc837e0665777ba68f5ab328e6f054c928a90f84b2d2502ebf
     d3fb5a92d20647ef968ab4c377623d223d2e2172052e4f08c0cd9af567d080a3`)
@@ -1696,6 +1725,7 @@ func TestJWKSymmetricRoundtrip(t *testing.T) {
 	assert.NoError(t, err, "failed to marshal valid JWK object")
 
 	var jwk2 JSONWebKey
+
 	err = jwk2.UnmarshalJSON(marshaled)
 	assert.NoError(t, err, "failed to unmarshal valid JWK object")
 
@@ -1708,6 +1738,7 @@ func TestJWKSymmetricInvalid(t *testing.T) {
 	assert.Error(t, err, "excepted error on marshaling invalid symmetric JWK object")
 
 	var jwk JSONWebKey
+
 	err = jwk.UnmarshalJSON([]byte(`{"kty":"oct"}`))
 	assert.Error(t, err, "excepted error on unmarshaling invalid symmetric JWK object")
 }
@@ -1779,9 +1810,10 @@ func TestJWKValid(t *testing.T) {
 		k := &JSONWebKey{Key: tc.key}
 		valid := k.Valid()
 		assert.Equal(t, tc.expectedValidity, valid, "expected Valid to return %t, got %t", tc.expectedValidity, valid)
+
 		if valid {
 			wasPublic := k.IsPublic()
-			p := k.Public() // all aforemention keys are asymmetric
+			p := k.Public() // all aforemention keys are asymmetric.
 			assert.True(t, p.Valid(), "unable to derive public key from valid asymmetric key")
 			assert.Equal(t, k.IsPublic(), wasPublic, "original key was touched during public key derivation")
 		}
@@ -1806,12 +1838,13 @@ func TestJWKBufferSizeCheck(t *testing.T) {
 		"crv":"P-256",
 		"x":"m9GSmJ5iGmAYlMlaOJGSFN_CjN9cIn8GGYExP-C0FBiIXlWTNvGN38R9WdrHcppfsKF0FXMOMyutpHIRaiMxYSA",
 		"y":"ZaPcRZ3q_7T3h-Gwz2i-T2JjJXfj6YVGgKHcFz5zqmg"}`
+
 	var jwk JSONWebKey
 
 	err := jwk.UnmarshalJSON([]byte(key))
 	require.Error(t, err, "key should be invalid")
 
-	jwk.Valid() // true
+	jwk.Valid() // true.
 	jwk.Thumbprint(crypto.SHA256)
 }
 
@@ -1823,7 +1856,9 @@ func TestJWKPaddingPrivateX(t *testing.T) {
     "y": "vEEs4V0egJkNyM2Q4pp001zu14VcpQ0_Ei8xOOPxKZs",
     "d": "nIVCvMR2wkLmeGJErOpI23VDHl2s3JwGdbzKy0odirw"
   }`
+
 	var jwk JSONWebKey
+
 	err := jwk.UnmarshalJSON([]byte(key))
 	assert.Error(t, err, "Expected key with short x to fail unmarshalling")
 	assert.Contains(t, err.Error(), "wrong length for x", "Wrong error for short x, got %q", err)
@@ -1838,7 +1873,9 @@ func TestJWKPaddingPrivateY(t *testing.T) {
     "y": "nPTIABcDASY6FNGSNfHCB51tY7qChtgzeVazOtLrwQ",
     "d": "nIVCvMR2wkLmeGJErOpI23VDHl2s3JwGdbzKy0odirw"
   }`
+
 	var jwk JSONWebKey
+
 	err := jwk.UnmarshalJSON([]byte(key))
 	assert.Error(t, err, "Expected key with short x to fail unmarshalling")
 	assert.Contains(t, err.Error(), "wrong length for y", "Wrong error for short y, got %q", err)
@@ -1853,7 +1890,9 @@ func TestJWKPaddingPrivateD(t *testing.T) {
     "y": "qnPTIABcDASY6FNGSNfHCB51tY7qChtgzeVazOtLrwQ",
     "d": "IVCvMR2wkLmeGJErOpI23VDHl2s3JwGdbzKy0odirw"
   }`
+
 	var jwk JSONWebKey
+
 	err := jwk.UnmarshalJSON([]byte(key))
 	assert.Error(t, err, "Expected key with short x to fail unmarshalling")
 	assert.Contains(t, err.Error(), "wrong length for d", "Wrong error for short d, got %q", err)
@@ -1867,7 +1906,9 @@ func TestJWKPaddingX(t *testing.T) {
     "x": "nPTIABcDASY6FNGSNfHCB51tY7qChtgzeVazOtLrwQ",
     "y": "vEEs4V0egJkNyM2Q4pp001zu14VcpQ0_Ei8xOOPxKZs"
   }`
+
 	var jwk JSONWebKey
+
 	err := jwk.UnmarshalJSON([]byte(key))
 	assert.Error(t, err, "Expected key with short x to fail unmarshalling")
 	assert.Contains(t, err.Error(), "wrong length for x", "Wrong error for short x, got %q", err)
@@ -1881,7 +1922,9 @@ func TestJWKPaddingY(t *testing.T) {
     "x": "vEEs4V0egJkNyM2Q4pp001zu14VcpQ0_Ei8xOOPxKZs",
     "y": "nPTIABcDASY6FNGSNfHCB51tY7qChtgzeVazOtLrwQ"
   }`
+
 	var jwk JSONWebKey
+
 	err := jwk.UnmarshalJSON([]byte(key))
 	assert.Error(t, err, "Expected key with short y to fail unmarshalling")
 	assert.Contains(t, err.Error(), "wrong length for y", "Wrong error for short y, got %q", err)
@@ -2159,8 +2202,8 @@ func TestJWKUnsupportedIsDistinctFromMalformed(t *testing.T) {
 		name        string
 		raw         string
 		unsupported bool
-		err         string // expected when private keys are allowed
-		publicErr   string // expected when they are not, if different
+		err         string // expected when private keys are allowed.
+		publicErr   string // expected when they are not, if different.
 	}{
 		{"ShouldReportUnknownKeyType", `{"kty":"FUTURE"}`, true, "unsupported key type", ""},
 		{"ShouldReportUnknownKeyTypeWithD", `{"kty":"FUTURE","d":"AA"}`, true, "unsupported key type", ""},
@@ -2402,6 +2445,7 @@ func TestParseRSAKeyRejectsOversizedExponent(t *testing.T) {
 	}
 
 	var canonical JSONWebKey
+
 	err := json.Unmarshal([]byte(key("AQAB")), &canonical)
 	require.NoError(t, err, "the ordinary exponent must still parse")
 
@@ -2461,6 +2505,7 @@ func TestThumbprintRejectsMalformedKeys(t *testing.T) {
 
 func TestThumbprintDeclinesSymmetricKeys(t *testing.T) {
 	var parsed JSONWebKey
+
 	err := json.Unmarshal([]byte(`{"kty":"oct","kid":"k1","k":"c3ltbWV0cmljLWtleQ"}`), &parsed)
 	require.NoError(t, err, "an oct key must still parse")
 
@@ -2514,6 +2559,7 @@ func TestParseCertificateChainIsBounded(t *testing.T) {
 	require.NoError(t, err)
 
 	var key JSONWebKey
+
 	err = json.Unmarshal([]byte(`{"kty":"oct","k":"c3ltbWV0cmljLWtleQ","x5c":`+string(chain)+`}`), &key)
 	assert.Error(t, err, "a JWK with an unbounded x5c chain was accepted")
 }
@@ -2682,10 +2728,10 @@ func TestRsaKeyChecks(t *testing.T) {
 
 	testCases := []struct {
 		name    string
-		public  bool                 // parse as a public key (n and e only)
-		limit   int                  // Limits.MaxRSAModulusBits
-		mutate  func(*rawJSONWebKey) // applied to a valid JWK of rsaTestKey
-		wantErr string               // substring of the expected error, empty for success
+		public  bool                 // parse as a public key (n and e only).
+		limit   int                  // Limits.MaxRSAModulusBits.
+		mutate  func(*rawJSONWebKey) // applied to a valid JWK of rsaTestKey.
+		wantErr string               // substring of the expected error, empty for success.
 	}{
 		{
 			name:   "public key, modulus one under limit",
@@ -2766,6 +2812,7 @@ func TestRsaKeyChecks(t *testing.T) {
 
 			jwk, err := fromRsaPrivateKey(rsaTestKey, Limits{})
 			require.NoError(t, err)
+
 			if tc.mutate != nil {
 				tc.mutate(jwk)
 			}
@@ -2797,6 +2844,7 @@ func TestUnmarshalPrivateJWKAllowed(t *testing.T) {
 	var jwks JSONWebKeySet
 	require.NoError(t, json.Unmarshal([]byte(`{"keys":[`+string(raw)+`]}`), &jwks))
 	require.Len(t, jwks.Keys, 1, "expected 1 key, got %d", len(jwks.Keys))
+
 	if _, ok := jwks.Keys[0].Key.(*rsa.PrivateKey); !ok {
 		assert.Failf(t, "unexpected result", "expected *rsa.PrivateKey, got %T", jwks.Keys[0].Key)
 	}
@@ -2817,6 +2865,7 @@ IuHN0usihPOasHDj3tIIYDT66ltQibpAJucDHQPHBKlv0AyUdlAsAA==`))
 
 func TestKeyMismatchX509UnsupportedCertKey(t *testing.T) {
 	require.NotNil(t, ed448TestCertificate, "failed to parse Ed448 test certificate")
+
 	if ed448TestCertificate.PublicKey != nil {
 		require.Fail(t, "crypto/x509 decodes Ed448 public keys, test needs a certificate with an unsupported key type")
 	}
@@ -2844,6 +2893,7 @@ func TestKeyMismatchX509UnsupportedCertKey(t *testing.T) {
 		require.NoError(t, err)
 
 		var jwk JSONWebKey
+
 		err = jwk.UnmarshalJSON(raw)
 		assert.Error(t, err, "should not unmarshal JWK with %T key and unsupported x5c key", key)
 	}

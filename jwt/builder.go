@@ -150,6 +150,7 @@ func (b builder) claims(i any) builder {
 				err: err,
 			}
 		}
+
 		return b.merge(m)
 	default:
 		return builder{
@@ -178,6 +179,7 @@ func (b *builder) merge(m map[string]any) builder {
 	for k, v := range b.payload {
 		p[k] = v
 	}
+
 	for k, v := range m {
 		p[k] = v
 	}
@@ -220,7 +222,7 @@ func (b *builder) token(p func(any) ([]byte, error), h []jose.Header) (*JSONWebT
 
 func (b *signedBuilder) Claims(i any) Builder {
 	return &signedBuilder{
-		builder: b.builder.claims(i),
+		builder: b.claims(i),
 		sig:     b.sig,
 	}
 }
@@ -243,7 +245,7 @@ func (b *signedBuilder) Token() (*JSONWebToken, error) {
 		h[i] = v.Header
 	}
 
-	return b.builder.token(sig.Verify, h)
+	return b.token(sig.Verify, h)
 }
 
 func (b *signedBuilder) Serialize() (string, error) {
@@ -270,7 +272,7 @@ func (b *signedBuilder) sign() (*jose.JSONWebSignature, error) {
 
 func (b *encryptedBuilder) Claims(i any) Builder {
 	return &encryptedBuilder{
-		builder: b.builder.claims(i),
+		builder: b.claims(i),
 		enc:     b.enc,
 	}
 }
@@ -297,7 +299,7 @@ func (b *encryptedBuilder) Token() (*JSONWebToken, error) {
 		return nil, err
 	}
 
-	return b.builder.token(enc.Decrypt, []jose.Header{enc.Header})
+	return b.token(enc.Decrypt, []jose.Header{enc.Header})
 }
 
 func (b *encryptedBuilder) encrypt() (*jose.JSONWebEncryption, error) {
@@ -315,7 +317,7 @@ func (b *encryptedBuilder) encrypt() (*jose.JSONWebEncryption, error) {
 
 func (b *nestedBuilder) Claims(i any) NestedBuilder {
 	return &nestedBuilder{
-		builder: b.builder.claims(i),
+		builder: b.claims(i),
 		sig:     b.sig,
 		enc:     b.enc,
 	}

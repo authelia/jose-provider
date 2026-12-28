@@ -26,14 +26,14 @@ type Encrypter interface {
 	Options() EncrypterOptions
 }
 
-// A generic content cipher
+// A generic content cipher.
 type contentCipher interface {
 	keySize() int
 	encrypt(cek []byte, aad, plaintext []byte) (*aeadParts, error)
 	decrypt(cek []byte, aad []byte, parts *aeadParts) ([]byte, error)
 }
 
-// A key generator (for generating/getting a CEK)
+// A key generator (for generating/getting a CEK).
 type keyGenerator interface {
 	keySize() int
 	genKey() ([]byte, rawHeader, error)
@@ -44,14 +44,14 @@ type partyInfoSetter interface {
 	setPartyInfo(apuData, apvData []byte)
 }
 
-// A generic key encrypter
+// A generic key encrypter.
 type keyEncrypter interface {
-	encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) // Encrypt a key
+	encryptKey(cek []byte, alg KeyAlgorithm) (recipientInfo, error) // Encrypt a key.
 }
 
-// A generic key decrypter
+// A generic key decrypter.
 type keyDecrypter interface {
-	decryptKey(headers rawHeader, recipient *recipientInfo, generator keyGenerator) ([]byte, error) // Decrypt a key
+	decryptKey(headers rawHeader, recipient *recipientInfo, generator keyGenerator) ([]byte, error) // Decrypt a key.
 }
 
 // A generic encrypter based on the given key encrypter and content cipher.
@@ -157,7 +157,9 @@ func (eo *EncrypterOptions) WithHeader(k HeaderKey, v any) *EncrypterOptions {
 	if eo.ExtraHeaders == nil {
 		eo.ExtraHeaders = map[HeaderKey]any{}
 	}
+
 	eo.ExtraHeaders[k] = v
+
 	return eo
 }
 
@@ -207,7 +209,7 @@ type Recipient struct {
 //
 // The HPKE integrated encryption algorithms, such as [HPKE_0], encrypt the plaintext themselves, so enc has to be empty for
 // them. An OpaqueKeyEncrypter cannot be used with them.
-func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions) (Encrypter, error) {
+func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions) (Encrypter, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	if isIntegratedEncryption(rcpt.Algorithm) {
 		return newIntegratedEncrypter(enc, rcpt, opts)
 	}
@@ -243,8 +245,11 @@ func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions)
 		return nil, err
 	}
 
-	var keyID string
-	var rawKey any
+	var (
+		keyID  string
+		rawKey any
+	)
+
 	switch encryptionKey := rcpt.Key.(type) {
 	case JSONWebKey:
 		keyID, rawKey = encryptionKey.KeyID, encryptionKey.Key
@@ -262,26 +267,31 @@ func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions)
 
 	switch rcpt.Algorithm {
 	case DIRECT:
-		// Direct encryption mode must be treated differently
+		// Direct encryption mode must be treated differently.
 		keyBytes, ok := rawKey.([]byte)
 		if !ok {
 			return nil, ErrUnsupportedKeyType
 		}
+
 		if encrypter.cipher.keySize() != len(keyBytes) {
 			return nil, ErrInvalidKeySize
 		}
+
 		encrypter.keyGenerator = staticKeyGenerator{
 			key: keyBytes,
 		}
 		recipientInfo, _ := newSymmetricRecipient(rcpt.Algorithm, keyBytes)
+
 		recipientInfo.keyID = keyID
 		if rcpt.KeyID != "" {
 			recipientInfo.keyID = rcpt.KeyID
 		}
+
 		encrypter.recipients = []recipientKeyInfo{recipientInfo}
+
 		return encrypter, nil
 	case ECDH_ES:
-		// ECDH-ES (w/o key wrapping) is similar to DIRECT mode
+		// ECDH-ES (w/o key wrapping) is similar to DIRECT mode.
 		var recipientInfo recipientKeyInfo
 
 		switch publicKey := rawKey.(type) {
@@ -306,21 +316,26 @@ func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions)
 		default:
 			return nil, ErrUnsupportedKeyType
 		}
+
 		if err != nil {
 			return nil, err
 		}
+
 		recipientInfo.keyID = keyID
 		if rcpt.KeyID != "" {
 			recipientInfo.keyID = rcpt.KeyID
 		}
+
 		encrypter.recipients = []recipientKeyInfo{recipientInfo}
+
 		return encrypter, nil
 	default:
-		// Can just add a standard recipient
+		// Can just add a standard recipient.
 		encrypter.keyGenerator = randomKeyGenerator{
 			size: encrypter.cipher.keySize(),
 		}
 		err = encrypter.addRecipient(rcpt)
+
 		return encrypter, err
 	}
 }
@@ -335,6 +350,7 @@ func NewMultiEncrypter(enc ContentEncryption, rcpts []Recipient, opts *Encrypter
 	if cipher == nil {
 		return nil, ErrUnsupportedAlgorithm
 	}
+
 	if len(rcpts) == 0 {
 		return nil, fmt.Errorf("go-jose/go-jose: recipients is nil or empty")
 	}
@@ -389,7 +405,7 @@ func NewMultiEncrypter(enc ContentEncryption, rcpts []Recipient, opts *Encrypter
 	return encrypter, nil
 }
 
-func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
+func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) { //nolint:gocyclo // The checks are easier to audit together.
 	var recipientInfo recipientKeyInfo
 
 	switch recipient.Algorithm {
@@ -459,6 +475,7 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 	}
 
 	ctx.recipients = append(ctx.recipients, recipientInfo)
+
 	return nil
 }
 
@@ -491,6 +508,7 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any, limits Limits) (recip
 	case JSONWebKey:
 		recipient, err := makeJWERecipient(alg, encryptionKey.Key, limits)
 		recipient.keyID = encryptionKey.KeyID
+
 		return recipient, err
 	case *JSONWebKey:
 		if encryptionKey == nil {
@@ -499,14 +517,16 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any, limits Limits) (recip
 
 		recipient, err := makeJWERecipient(alg, encryptionKey.Key, limits)
 		recipient.keyID = encryptionKey.KeyID
+
 		return recipient, err
 	case OpaqueKeyEncrypter:
 		return newOpaqueKeyEncrypter(alg, encryptionKey)
 	}
+
 	return recipientKeyInfo{}, ErrUnsupportedKeyType
 }
 
-// newDecrypter creates an appropriate decrypter based on the key type
+// newDecrypter creates an appropriate decrypter based on the key type.
 func newDecrypter(decryptionKey any, limits Limits) (keyDecrypter, error) {
 	switch decryptionKey := decryptionKey.(type) {
 	case *rsa.PrivateKey:
@@ -555,7 +575,7 @@ func (ctx *genericEncrypter) Encrypt(plaintext []byte) (*JSONWebEncryption, erro
 }
 
 // Implementation of encrypt method producing a JWE object.
-func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWebEncryption, error) {
+func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWebEncryption, error) { //nolint:gocyclo // The steps are easier to audit together.
 	obj := &JSONWebEncryption{limits: ctx.limits}
 
 	// RFC 7516 Section 7.2.1: the "aad" member MUST be absent when the value is empty. Keeping an empty value would
@@ -565,6 +585,7 @@ func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWe
 	}
 
 	obj.protected = &rawHeader{}
+
 	err := obj.protected.set(headerEncryption, ctx.contentAlg)
 	if err != nil {
 		return nil, err
@@ -607,6 +628,7 @@ func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWe
 				return nil, err
 			}
 		}
+
 		obj.recipients[i] = recipient
 	}
 
@@ -664,6 +686,7 @@ func (obj *JSONWebEncryption) completeProtected(compressionAlg CompressionAlgori
 		if err != nil {
 			return nil, err
 		}
+
 		(*obj.protected)[k] = makeRawMessage(b)
 	}
 
@@ -699,10 +722,10 @@ func (ctx *genericEncrypter) Options() EncrypterOptions {
 //
 // The decryptionKey argument must contain a private or symmetric key
 // and must have one of these types:
-//   - *ecdsa.PrivateKey
-//   - *ecdh.PrivateKey (X25519 only)
-//   - *rsa.PrivateKey
-//   - hpke.PrivateKey (experimental)
+//   - *[ecdsa.PrivateKey]
+//   - *[ecdh.PrivateKey] (X25519 only)
+//   - *[rsa.PrivateKey]
+//   - [hpke.PrivateKey] (experimental)
 //   - *JSONWebKey
 //   - JSONWebKey
 //   - *JSONWebKeySet
@@ -716,7 +739,7 @@ func (ctx *genericEncrypter) Options() EncrypterOptions {
 //
 // Automatically decompresses plaintext, but returns an error if the decompressed
 // data would be >250kB or >10x the size of the compressed data, whichever is larger.
-func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
+func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) { //nolint:gocyclo // The steps are easier to audit together.
 	if len(obj.recipients) == 0 {
 		return nil, errors.New("go-jose/go-jose: no recipients")
 	}
@@ -849,7 +872,7 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 //
 // RSA private key operations are bounded in the same way, by the MaxRSADecryptions field of [Limits], and exceeding it is
 // reported as ErrRSAWorkLimit.
-func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byte, error) {
+func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byte, error) { //nolint:gocyclo // The steps are easier to audit together.
 	err := obj.checkNoCritical()
 	if err != nil {
 		return -1, Header{}, nil, err
@@ -875,6 +898,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 	}
 
 	encryption := obj.mergedHeaders(&obj.recipients[0]).getEncryption()
+
 	cipher := getContentCipher(encryption)
 	if cipher == nil {
 		return -1, Header{}, nil, fmt.Errorf("go-jose/go-jose: unsupported enc value '%s'", string(encryption))
@@ -896,8 +920,11 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 	}
 
 	index := -1
-	var plaintext []byte
-	var headers rawHeader
+
+	var (
+		plaintext []byte
+		headers   rawHeader
+	)
 
 	var (
 		usable  bool
@@ -1018,6 +1045,7 @@ func (obj JSONWebEncryption) decompress(plaintext []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("go-jose/go-jose: failed to decompress plaintext: %v", err)
 	}
+
 	return plaintext, nil
 }
 

@@ -350,7 +350,7 @@ func hpkeRawJWK(k *JSONWebKey) (*rawJSONWebKey, bool, error) {
 	}
 
 	raw := &rawJSONWebKey{
-		Kty: "AKP",
+		Kty: ktyAKP,
 		Alg: k.Algorithm,
 		Pub: newBuffer(pub.Bytes()),
 	}

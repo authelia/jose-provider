@@ -20,7 +20,7 @@ const (
 )
 
 // validateX25519PublicKey rejects a key which is nil, is the zero value, or belongs to another curve. The NIST curves
-// are represented by *ecdsa.PublicKey, so that each kind of JWK has exactly one Go type.
+// are represented by *[ecdsa.PublicKey], so that each kind of JWK has exactly one Go type.
 func validateX25519PublicKey(publicKey *ecdh.PublicKey) error {
 	if publicKey == nil {
 		return errors.New("go-jose/go-jose: invalid X25519 public key (nil)")
@@ -96,7 +96,7 @@ func fromX25519PublicKey(publicKey *ecdh.PublicKey) (*rawJSONWebKey, error) {
 	}
 
 	return &rawJSONWebKey{
-		Kty: "OKP",
+		Kty: ktyOKP,
 		Crv: crvX25519,
 		X:   newBuffer(publicKey.Bytes()),
 	}, nil

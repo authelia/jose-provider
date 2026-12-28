@@ -80,6 +80,7 @@ func mldsaPublicOf(key any) (any, bool) {
 	if k, ok := key.(*mldsa.PrivateKey); ok && mldsaPrivateOK(k) {
 		return k.PublicKey(), true
 	}
+
 	return nil, false
 }
 
@@ -103,6 +104,7 @@ func mldsaSigner(sigAlg SignatureAlgorithm, key any) (recipientSigInfo, bool, er
 	if !ok {
 		return recipientSigInfo{}, false, nil
 	}
+
 	if !mldsaPrivateOK(privateKey) {
 		return recipientSigInfo{}, true, errors.New("invalid private key")
 	}
@@ -130,6 +132,7 @@ func mldsaVerifier(key any) (payloadVerifier, bool, error) {
 	if !ok {
 		return nil, false, nil
 	}
+
 	if !mldsaPublicOK(publicKey) {
 		return nil, true, errors.New("invalid public key")
 	}
@@ -159,11 +162,13 @@ func mldsaRawJWK(key any) (*rawJSONWebKey, bool, error) {
 		if !mldsaPublicOK(k) {
 			return nil, true, errors.New("go-jose/go-jose: invalid public key")
 		}
+
 		pub = k
 	case *mldsa.PrivateKey:
 		if !mldsaPrivateOK(k) {
 			return nil, true, errors.New("go-jose/go-jose: invalid private key")
 		}
+
 		priv, pub = k, k.PublicKey()
 	default:
 		return nil, false, nil
@@ -175,7 +180,7 @@ func mldsaRawJWK(key any) (*rawJSONWebKey, bool, error) {
 	}
 
 	raw := &rawJSONWebKey{
-		Kty: "AKP",
+		Kty: ktyAKP,
 		Alg: string(alg),
 		Pub: newBuffer(pub.Bytes()),
 	}
@@ -197,12 +202,12 @@ func mldsaRawJWK(key any) (*rawJSONWebKey, bool, error) {
 // malformed instead, and does not match that error.
 //
 // A parsed key can never carry an alg/material disagreement: params is derived
-// from raw.Alg below, and mldsa.NewPrivateKey/NewPublicKey both reject key
+// from raw.Alg below, and [mldsa.NewPrivateKey] and [mldsa.NewPublicKey] both reject key
 // material whose length disagrees with those params.
 //
 // When certPub is non-nil it is checked against the key's public half here,
 // using (*mldsa.PublicKey).Equal, so that the caller does not have to compare
-// unexported crypto/mldsa internals with reflect.DeepEqual.
+// unexported crypto/mldsa internals with [reflect.DeepEqual].
 func mldsaParseJWK(raw *rawJSONWebKey, certPub any) (any, error) {
 	if raw.Alg == "" {
 		return nil, errors.New("go-jose/go-jose: invalid AKP key, missing alg value")
@@ -230,10 +235,12 @@ func mldsaParseJWK(raw *rawJSONWebKey, certPub any) (any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid AKP private key: %w", err)
 		}
+
 		pub = privateKey.PublicKey()
 		if !bytes.Equal(raw.Pub.bytes(), pub.Bytes()) {
 			return nil, errors.New("go-jose/go-jose: invalid AKP key, pub does not match the public key derived from priv")
 		}
+
 		key = privateKey
 	} else {
 		// NewPublicKey rejects an encoding whose length disagrees with params,
@@ -242,6 +249,7 @@ func mldsaParseJWK(raw *rawJSONWebKey, certPub any) (any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid AKP public key: %w", err)
 		}
+
 		pub = publicKey
 		key = publicKey
 	}

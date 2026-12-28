@@ -45,6 +45,7 @@ func RoundtripJWS(sigAlg SignatureAlgorithm, serializer func(*JSONWebSignature) 
 	}
 
 	input := []byte("Lorem ipsum dolor sit amet")
+
 	obj, err := signer.Sign(input)
 	if err != nil {
 		return fmt.Errorf("error on sign: %s", err)
@@ -60,7 +61,7 @@ func RoundtripJWS(sigAlg SignatureAlgorithm, serializer func(*JSONWebSignature) 
 		return fmt.Errorf("error on parse: %s", err)
 	}
 
-	// (Maybe) mangle the object
+	// (Maybe) mangle the object.
 	corrupter(obj)
 
 	output, err := obj.Verify(verificationKey)
@@ -68,7 +69,7 @@ func RoundtripJWS(sigAlg SignatureAlgorithm, serializer func(*JSONWebSignature) 
 		return fmt.Errorf("error on verify: %s", err)
 	}
 
-	// Check that verify works with embedded keys (if present)
+	// Check that verify works with embedded keys (if present).
 	for i, sig := range obj.Signatures {
 		if sig.Header.JSONWebKey != nil {
 			_, err = obj.Verify(sig.Header.JSONWebKey)
@@ -77,7 +78,7 @@ func RoundtripJWS(sigAlg SignatureAlgorithm, serializer func(*JSONWebSignature) 
 			}
 		}
 
-		// Check that the nonce correctly round-tripped (if present)
+		// Check that the nonce correctly round-tripped (if present).
 		if sig.Header.Nonce != nonce {
 			return fmt.Errorf("Incorrect nonce returned: [%s]", sig.Header.Nonce)
 		}
@@ -91,7 +92,7 @@ func RoundtripJWS(sigAlg SignatureAlgorithm, serializer func(*JSONWebSignature) 
 }
 
 func TestRoundtripsJWS(t *testing.T) {
-	// Test matrix
+	// Test matrix.
 	sigAlgs := []SignatureAlgorithm{RS256, RS384, RS512, PS256, PS384, PS512, HS256, HS384, HS512, ES256, ES384, ES512, EdDSA}
 
 	serializers := []func(*JSONWebSignature) (string, error){
@@ -114,7 +115,7 @@ func TestRoundtripsJWS(t *testing.T) {
 }
 
 func TestRoundtripsJWSCorruptSignature(t *testing.T) {
-	// Test matrix
+	// Test matrix.
 	sigAlgs := []SignatureAlgorithm{RS256, RS384, RS512, PS256, PS384, PS512, HS256, HS384, HS512, ES256, ES384, ES512, EdDSA}
 
 	serializers := []func(*JSONWebSignature) (string, error){
@@ -124,16 +125,16 @@ func TestRoundtripsJWSCorruptSignature(t *testing.T) {
 
 	corrupters := []func(*JSONWebSignature){
 		func(obj *JSONWebSignature) {
-			// Changes bytes in signature
+			// Changes bytes in signature.
 			obj.Signatures[0].Signature[10]++
 		},
 		func(obj *JSONWebSignature) {
-			// Set totally invalid signature
+			// Set totally invalid signature.
 			obj.Signatures[0].Signature = []byte("###")
 		},
 	}
 
-	// Test all different configurations
+	// Test all different configurations.
 	for _, alg := range sigAlgs {
 		signingKey, verificationKey := GenerateSigningTestKey(alg)
 
@@ -164,9 +165,9 @@ func TestSignerWithBrokenRand(t *testing.T) {
 	corrupter := func(obj *JSONWebSignature) {}
 
 	brokenRandReaders := []func() io.Reader{
-		// Totally broken
+		// Totally broken.
 		func() io.Reader { return bytes.NewReader([]byte{}) },
-		// Not enough bytes
+		// Not enough bytes.
 		func() io.Reader { return io.LimitReader(rand.Reader, 20) },
 	}
 
@@ -174,6 +175,7 @@ func TestSignerWithBrokenRand(t *testing.T) {
 
 	for _, alg := range sigAlgs {
 		signingKey, verificationKey := GenerateSigningTestKey(alg)
+
 		for i, getReader := range brokenRandReaders {
 			randReader = getReader()
 			err := RoundtripJWS(alg, serializer, corrupter, signingKey, verificationKey, "test_nonce")
@@ -224,24 +226,25 @@ func TestJWSInvalidKey(t *testing.T) {
 	}
 
 	input := []byte("Lorem ipsum dolor sit amet")
+
 	obj, err := signer.Sign(input)
 	if err != nil {
 		panic(err)
 	}
 
-	// Must work with correct key
+	// Must work with correct key.
 	_, err = obj.Verify(verificationKey0)
 	assert.NoError(t, err, "error on verify")
 
-	// Must not work with incorrect key
+	// Must not work with incorrect key.
 	_, err = obj.Verify(verificationKey1)
 	assert.Error(t, err, "verification should fail with incorrect key")
 
-	// Must not work with incorrect key
+	// Must not work with incorrect key.
 	_, err = obj.Verify(verificationKey2)
 	assert.Error(t, err, "verification should fail with incorrect key")
 
-	// Must not work with invalid key
+	// Must not work with invalid key.
 	_, err = obj.Verify("")
 	assert.Error(t, err, "verification should fail with incorrect key")
 }
@@ -300,7 +303,7 @@ func TestVerifyMultiJWKSPerSignatureKid(t *testing.T) {
 
 	keyBar, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
-	keyFoo, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader) // only its public key goes in the JWKS
+	keyFoo, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader) // only its public key goes in the JWKS.
 	require.NoError(t, err)
 
 	// Both signatures are produced by keyBar. The "foo" signature is therefore
@@ -543,7 +546,7 @@ func TestNewSignerRejectsMismatchedPrivateKey(t *testing.T) {
 	mismatchedEC := &ecdsa.PrivateKey{PublicKey: otherEC.PublicKey, D: ecTestKey256.D}
 
 	mismatchedRSA := *rsaTestKey
-	mismatchedRSA.PublicKey.N = new(big.Int).Add(rsaTestKey.N, big.NewInt(2))
+	mismatchedRSA.N = new(big.Int).Add(rsaTestKey.N, big.NewInt(2))
 
 	testCases := []struct {
 		name string
@@ -613,15 +616,16 @@ func TestInvalidJWS(t *testing.T) {
 
 	obj, err := signer.Sign([]byte("Lorem ipsum dolor sit amet"))
 	require.NoError(t, err)
+
 	obj.Signatures[0].header = &rawHeader{}
 
-	// headerB64 is known, but should be in protected
+	// headerB64 is known, but should be in protected.
 	require.NoError(t, obj.Signatures[0].header.set(headerCritical, []string{headerB64}))
 
 	_, err = obj.Verify(&rsaTestKey.PublicKey)
 	assert.Error(t, err, "should not verify message with an unprotected but known crit header")
 
-	// reject unknown critical headers
+	// reject unknown critical headers.
 	obj.Signatures[0].protected = &rawHeader{}
 	obj.Signatures[0].header = &rawHeader{}
 	require.NoError(t, obj.Signatures[0].protected.set(headerCritical, []string{"unknown-critical-header"}))
@@ -629,7 +633,7 @@ func TestInvalidJWS(t *testing.T) {
 	_, err = obj.Verify(&rsaTestKey.PublicKey)
 	assert.Error(t, err, "should not verify message with unknown crit header")
 
-	// Try without alg header
+	// Try without alg header.
 	obj.Signatures[0].protected = &rawHeader{}
 	obj.Signatures[0].header = &rawHeader{}
 
@@ -646,16 +650,19 @@ func TestSignerKid(t *testing.T) {
 
 	basejwk := JSONWebKey{Key: key}
 	jsonbar, err := basejwk.MarshalJSON()
-	assert.NoError(t, err, "problem marshalling base JWK")
+	assert.NoError(t, err, "problem marshaling base JWK")
 
 	var jsonmsi map[string]any
+
 	err = json.Unmarshal(jsonbar, &jsonmsi)
 	assert.NoError(t, err, "problem unmarshalling base JWK")
+
 	jsonmsi["kid"] = kid
 	jsonbar2, err := json.Marshal(jsonmsi)
-	assert.NoError(t, err, "problem marshalling kided JWK")
+	assert.NoError(t, err, "problem marshaling kided JWK")
 
 	var jwk JSONWebKey
+
 	err = jwk.UnmarshalJSON(jsonbar2)
 	assert.NoError(t, err, "problem unmarshalling kided JWK")
 
@@ -675,7 +682,7 @@ func TestSignerKid(t *testing.T) {
 	_, err = NewSigner(SigningKey{ES256, jwk}, nil)
 	assert.NoError(t, err, "problem creating signer with JSONWebKey")
 
-	// Verify with JWKS
+	// Verify with JWKS.
 	_, err = parsed.Verify(&JSONWebKeySet{
 		Keys: []JSONWebKey{jwk.Public()},
 	})
@@ -839,6 +846,7 @@ func TestNewMultiSignerWritesKidPerRecipient(t *testing.T) {
 
 func TestEmbedJwk(t *testing.T) {
 	var payload = []byte("Lorem ipsum dolor sit amet")
+
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	assert.NoError(t, err, "Failed to generate key")
 
@@ -856,7 +864,7 @@ func TestEmbedJwk(t *testing.T) {
 		assert.Fail(t, "JWK isn't set in protected header")
 	}
 
-	// This time, sign and do not embed JWK in message
+	// This time, sign and do not embed JWK in message.
 	signer, err = NewSigner(SigningKey{ES256, key}, &SignerOptions{EmbedJWK: false})
 	require.NoError(t, err)
 
@@ -989,6 +997,7 @@ func TestSignerB64NonDetached(t *testing.T) {
 
 	// And the JSON serialization carries it literally too, per Section 5.3.
 	var members map[string]any
+
 	err = json.Unmarshal([]byte(obj.FullSerialize()), &members)
 	require.NoError(t, err, "unmarshal")
 

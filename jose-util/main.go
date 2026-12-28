@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	// Util-wide flags
+	// Util-wide flags.
 	keyFile *string
 	inFile  *string
 	outFile *string
@@ -56,12 +56,14 @@ func main() {
 	}
 
 	usage := func() {
-		fmt.Printf("Usage: jose-utils [subcommand]\nSubcommands:\n")
+		fmt.Fprintf(os.Stdout, "Usage: jose-utils [subcommand]\nSubcommands:\n")
+
 		for name, command := range subCommands {
-			fmt.Printf("  %s\n", name)
-			fmt.Printf("\t%s\n", command.desc)
+			fmt.Fprintf(os.Stdout, "  %s\n", name)
+			fmt.Fprintf(os.Stdout, "\t%s\n", command.desc)
 		}
-		fmt.Printf("Pass -h to each subcommand for more information")
+
+		fmt.Fprintf(os.Stdout, "Pass -h to each subcommand for more information")
 		os.Exit(1)
 	}
 

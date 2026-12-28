@@ -36,6 +36,7 @@ func Opaque(s crypto.Signer) jose.OpaqueSigner {
 	pk := &jose.JSONWebKey{
 		Key: s.Public(),
 	}
+
 	return &cryptoSigner{signer: s, rand: rand.Reader, pk: pk}
 }
 
@@ -74,16 +75,18 @@ func (s *cryptoSigner) Algs() []jose.SignatureAlgorithm {
 		if algs, ok := mldsaAlgs(s.signer.Public()); ok {
 			return algs
 		}
+
 		return nil
 	}
 }
 
-func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) ([]byte, error) {
+func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) ([]byte, error) { //nolint:gocyclo // One case for each type of key or algorithm.
 	if !slices.Contains(s.Algs(), alg) {
 		return nil, jose.ErrUnsupportedAlgorithm
 	}
 
 	var hash crypto.Hash
+
 	switch alg {
 	case jose.EdDSA, jose.Ed25519, jose.ML_DSA_44, jose.ML_DSA_65, jose.ML_DSA_87:
 		// No pre-hashing; the payload is signed directly.
@@ -101,6 +104,7 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 		out []byte
 		err error
 	)
+
 	switch alg {
 	case jose.EdDSA, jose.Ed25519:
 		out, err = crypto.SignMessage(s.signer, s.rand, payload, crypto.Hash(0))
@@ -109,9 +113,11 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 		if !ok || len(algs) != 1 || algs[0] != alg {
 			return nil, jose.ErrUnsupportedAlgorithm
 		}
+
 		out, err = crypto.SignMessage(s.signer, s.rand, payload, crypto.Hash(0))
 	case jose.ES256, jose.ES384, jose.ES512:
 		var byteLen int
+
 		switch alg {
 		case jose.ES256:
 			byteLen = 32
@@ -120,7 +126,9 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 		case jose.ES512:
 			byteLen = 66
 		}
+
 		var b []byte
+
 		b, err = crypto.SignMessage(s.signer, s.rand, payload, hash)
 		if err != nil {
 			return nil, err
@@ -129,6 +137,7 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 		sig := struct {
 			R, S *big.Int
 		}{}
+
 		rest, err := asn1.Unmarshal(b, &sig)
 		if err != nil {
 			return nil, err
@@ -158,5 +167,6 @@ func (s *cryptoSigner) SignPayload(payload []byte, alg jose.SignatureAlgorithm) 
 			Hash:       hash,
 		})
 	}
+
 	return out, err
 }

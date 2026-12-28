@@ -44,30 +44,30 @@ func TestParseEmptyEncrypted(t *testing.T) {
 }
 
 func TestCompactParseJWE(t *testing.T) {
-	// Should parse
+	// Should parse.
 	msg := "eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.dGVzdA.dGVzdA.dGVzdA.dGVzdA"
 	_, err := ParseEncrypted(msg, []KeyAlgorithm{RSA_OAEP}, []ContentEncryption{A128GCM})
 	assert.NoError(t, err, "Unable to parse valid message")
 
-	// Messages that should fail to parse
+	// Messages that should fail to parse.
 	failures := []string{
-		// Too many parts
+		// Too many parts.
 		"eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.dGVzdA.dGVzdA.dGVzdA.dGVzdA.dGVzdA",
-		// Not enough parts
+		// Not enough parts.
 		"eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.dGVzdA.dGVzdA.dGVzdA",
-		// Invalid encrypted key
+		// Invalid encrypted key.
 		"eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.//////.dGVzdA.dGVzdA.dGVzdA",
-		// Invalid IV
+		// Invalid IV.
 		"eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.dGVzdA.//////.dGVzdA.dGVzdA",
-		// Invalid ciphertext
+		// Invalid ciphertext.
 		"eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.dGVzdA.dGVzdA.//////.dGVzdA",
-		// Invalid tag
+		// Invalid tag.
 		"eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhHQ00ifQ.dGVzdA.dGVzdA.dGVzdA.//////",
-		// Invalid header
+		// Invalid header.
 		"W10.dGVzdA.dGVzdA.dGVzdA.dGVzdA",
-		// Invalid header
+		// Invalid header.
 		"######.dGVzdA.dGVzdA.dGVzdA.dGVzdA",
-		// Missing alc/enc params
+		// Missing alc/enc params.
 		"e30.dGVzdA.dGVzdA.dGVzdA.dGVzdA",
 	}
 
@@ -78,11 +78,11 @@ func TestCompactParseJWE(t *testing.T) {
 }
 
 func TestFullParseJWE(t *testing.T) {
-	// Messages that should succeed to parse
+	// Messages that should succeed to parse.
 	successes := []string{
-		// Flattened serialization, single recipient
+		// Flattened serialization, single recipient.
 		"{\"protected\":\"eyJhbGciOiJYWVoiLCJlbmMiOiJYWVoifQo\",\"encrypted_key\":\"QUJD\",\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
-		// Unflattened serialization, single recipient
+		// Unflattened serialization, single recipient.
 		"{\"unprotected\":{\"enc\":\"XYZ\"},\"recipients\":[{\"header\":{\"alg\":\"XYZ\"},\"encrypted_key\":\"QUJD\"}],\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
 	}
 
@@ -91,37 +91,37 @@ func TestFullParseJWE(t *testing.T) {
 		assert.NoError(t, err)
 	}
 
-	// Messages that should fail to parse
+	// Messages that should fail to parse.
 	failures := []string{
-		// Empty
+		// Empty.
 		"{}",
-		// Invalid JSON
+		// Invalid JSON.
 		"{XX",
-		// Invalid protected header
+		// Invalid protected header.
 		"{\"protected\":\"###\"}",
-		// Invalid protected header
+		// Invalid protected header.
 		"{\"protected\":\"e1gK\"}",
-		// Invalid encrypted key
+		// Invalid encrypted key.
 		"{\"protected\":\"e30\",\"encrypted_key\":\"###\"}",
-		// Invalid IV
+		// Invalid IV.
 		"{\"protected\":\"e30\",\"encrypted_key\":\"QUJD\",\"iv\":\"###\"}",
-		// Invalid ciphertext
+		// Invalid ciphertext.
 		"{\"protected\":\"e30\",\"encrypted_key\":\"QUJD\",\"iv\":\"QUJD\",\"ciphertext\":\"###\"}",
-		// Invalid tag
+		// Invalid tag.
 		"{\"protected\":\"e30\",\"encrypted_key\":\"QUJD\",\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"###\"}",
-		// Invalid AAD
+		// Invalid AAD.
 		"{\"protected\":\"e30\",\"encrypted_key\":\"QUJD\",\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\",\"aad\":\"###\"}",
-		// Missing alg/enc headers
+		// Missing alg/enc headers.
 		"{\"protected\":\"e30\",\"encrypted_key\":\"QUJD\",\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
-		// Missing enc header
+		// Missing enc header.
 		"{\"protected\":\"eyJhbGciOiJYWVoifQ\",\"encrypted_key\":\"QUJD\",\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
-		// Missing alg header
+		// Missing alg header.
 		"{\"protected\":\"eyJlbmMiOiJYWVoifQ\",\"encrypted_key\":\"QUJD\",\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
-		// Unflattened serialization, single recipient, invalid encrypted_key
+		// Unflattened serialization, single recipient, invalid encrypted_key.
 		"{\"recipients\":[{\"header\":{\"alg\":\"XYZ\", \"enc\":\"XYZ\"},\"encrypted_key\":\"###\"}],\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
-		// Unflattened serialization, single recipient, empty protected header
+		// Unflattened serialization, single recipient, empty protected header.
 		"{\"protected\":\"\",\"unprotected\":{\"enc\":\"XYZ\"},\"recipients\":[{\"header\":{\"alg\":\"XYZ\"},\"encrypted_key\":\"QUJD\"}],\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
-		// Unflattened serialization, single recipient, missing alg
+		// Unflattened serialization, single recipient, missing alg.
 		"{\"protected\":\"eyJhbGciOiJYWVoifQ\",\"recipients\":[{\"encrypted_key\":\"QUJD\"}],\"iv\":\"QUJD\",\"ciphertext\":\"QUJD\",\"tag\":\"QUJD\"}",
 	}
 
@@ -169,9 +169,9 @@ func TestMissingInvalidHeaders(t *testing.T) {
 }
 
 func TestRejectUnprotectedJWENonce(t *testing.T) {
-	// No need to test compact, since that's always protected
+	// No need to test compact, since that's always protected.
 
-	// Flattened JSON
+	// Flattened JSON.
 	input := `{
 	"header":  {
 		"alg": "XYZ", "enc": "XYZ",
@@ -200,7 +200,7 @@ func TestRejectUnprotectedJWENonce(t *testing.T) {
 	_, err = ParseEncrypted(input, []KeyAlgorithm{KeyAlgorithm("XYZ")}, []ContentEncryption{ContentEncryption("XYZ")})
 	assert.EqualError(t, err, "go-jose/go-jose: Nonce parameter included in unprotected header")
 
-	// Full JSON
+	// Full JSON.
 	input = `{
 		"unprotected":  { "alg": "XYZ", "enc": "XYZ" },
 		"aad": "QUJD",
@@ -217,7 +217,7 @@ func TestRejectUnprotectedJWENonce(t *testing.T) {
 }
 
 func TestCompactSerialize(t *testing.T) {
-	// Compact serialization must fail if we have unprotected headers
+	// Compact serialization must fail if we have unprotected headers.
 	obj := &JSONWebEncryption{
 		unprotected: &rawHeader{},
 	}
@@ -499,19 +499,20 @@ func TestVectorsJWE(t *testing.T) {
 			 hS8iB7j6jiSdiwkIr3ajwQzaBtQD_A",
 		"tag":"XFBoMYUZodetZdvTiFvSkQ" }`)
 
-	// Mock random reader
+	// Mock random reader.
 	randReader = bytes.NewReader([]byte{
-		// Encryption key
+		// Encryption key.
 		177, 161, 244, 128, 84, 143, 225, 115, 63, 180, 3, 255, 107, 154,
 		212, 246, 138, 7, 110, 91, 112, 46, 34, 105, 47, 130, 203, 46, 122,
 		234, 64, 252,
-		// Randomness for RSA-OAEP
+		// Randomness for RSA-OAEP.
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		// Initialization vector
+		// Initialization vector.
 		227, 197, 117, 252, 2, 219, 233, 68, 180, 225, 77, 219})
+
 	defer resetRandReader()
 
-	// Encrypt with a dummy key
+	// Encrypt with a dummy key.
 	encrypter, err := NewEncrypter(A256GCM, Recipient{Algorithm: RSA_OAEP, Key: publicKey}, nil)
 	require.NoError(t, err)
 
@@ -647,6 +648,7 @@ func jweJSONWithoutProtectedHeader(t *testing.T, key []byte, plaintext []byte) s
 	}
 	out, err := json.Marshal(raw)
 	require.NoError(t, err, "marshal JWE")
+
 	return string(out)
 }
 
@@ -702,7 +704,7 @@ func TestVectorsJWECorrupt(t *testing.T) {
 	assert.Same(t, ErrCryptoFailure, err, "Decrypt(): got %q, want %q", err, ErrCryptoFailure)
 }
 
-// Test vectors generated with nimbus-jose-jwt
+// Test vectors generated with nimbus-jose-jwt.
 func TestSampleNimbusJWEMessagesRSA(t *testing.T) {
 	rsaPrivateKey, err := x509.ParsePKCS8PrivateKey(fromBase64Bytes(`
 		MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCNRCEmf5PlbXKuT4uwnb
@@ -772,15 +774,17 @@ func TestSampleNimbusJWEMessagesRSA(t *testing.T) {
 		if !assert.NoError(t, err, "unable to parse message msg=%v", msg) {
 			continue
 		}
+
 		plaintext, err := obj.Decrypt(rsaPrivateKey)
 		if !assert.NoError(t, err, "unable to decrypt message msg=%v", msg) {
 			continue
 		}
+
 		assert.Equal(t, "Lorem ipsum dolor sit amet", string(plaintext), "plaintext is not what we expected for msg msg=%v", msg)
 	}
 }
 
-// Test vectors generated with nimbus-jose-jwt
+// Test vectors generated with nimbus-jose-jwt.
 func TestSampleNimbusJWEMessagesAESKW(t *testing.T) {
 	aesTestKeys := [][]byte{
 		fromHexBytes("DF1FA4F36FFA7FC42C81D4B3C033928D"),
@@ -855,16 +859,18 @@ func TestSampleNimbusJWEMessagesAESKW(t *testing.T) {
 			if !assert.NoError(t, err, "unable to parse message msg=%v", msg) {
 				continue
 			}
+
 			plaintext, err := obj.Decrypt(aesTestKeys[i])
 			if !assert.NoError(t, err, "unable to decrypt message msg=%v", msg) {
 				continue
 			}
+
 			assert.Equal(t, "Lorem ipsum dolor sit amet", string(plaintext), "plaintext is not what we expected for msg msg=%v", msg)
 		}
 	}
 }
 
-// Test vectors generated with jose4j
+// Test vectors generated with jose4j.
 func TestSampleJose4jJWEMessagesECDH(t *testing.T) {
 	ecTestKey := &ecdsa.PrivateKey{
 		PublicKey: ecdsa.PublicKey{
@@ -905,10 +911,12 @@ func TestSampleJose4jJWEMessagesECDH(t *testing.T) {
 		if !assert.NoError(t, err, "unable to parse message msg=%v", msg) {
 			continue
 		}
+
 		plaintext, err := obj.Decrypt(ecTestKey)
 		if !assert.NoError(t, err, "unable to decrypt message msg=%v", msg) {
 			continue
 		}
+
 		assert.Equal(t, "Lorem ipsum dolor sit amet.", string(plaintext), "plaintext is not what we expected for msg msg=%v", msg)
 	}
 }
@@ -931,6 +939,7 @@ func TestPrecomputedECDHMessagesFromJose4j(t *testing.T) {
 
 	for i, vector := range data {
 		var jwk JSONWebKey
+
 		err := jwk.UnmarshalJSON([]byte(vector.key))
 		require.NoError(t, err, "i=%v", i)
 
@@ -947,17 +956,17 @@ func TestSampleAESCBCHMACMessagesFromNodeJose(t *testing.T) {
 		key        []byte
 		ciphertext string
 	}{
-		// A256CBC
+		// A256CBC.
 		{
 			fromBase64URLBytes("5SeJepAQ8Hmza4bM_wAQjvW0cFbPo_0TBc-sPblNBKs5SeJepAQ8Hmza4bM_wAQjvW0cFbPo_0TBc-sPblNBKs"),
 			`{"protected":"eyJjdHkiOiJKV1QiLCJhbGciOiJkaXIiLCJlbmMiOiJBMjU2Q0JDLUhTNTEyIiwia2lkIjoidGVzdDUxMiJ9","iv":"9Gloee8teNSSjXG_ifPRnA","ciphertext":"x12B46biQ6axL4ee5mHwpA","tag":"ec7qQ4c8Gyx57BelJoULIW6GRW7Bccm44d0iEfU4yIw"}`,
 		},
-		// A192CBC
+		// A192CBC.
 		{
 			fromBase64URLBytes("b0ha2QPh_1D-wxtRK3jzzg7MEuD1g91zb0ha2QPh_1D-wxtRK3jzzg7MEuD1g91z"),
 			`{"protected":"eyJjdHkiOiJKV1QiLCJhbGciOiJkaXIiLCJlbmMiOiJBMTkyQ0JDLUhTMzg0Iiwia2lkIjoidGVzdDM4NCJ9","iv":"zocDwPrIX4PZ7ObdoP3m7A","ciphertext":"kLTpZfiX7Qv3r2TaZzUCFg","tag":"Hxk9xu72WHBos5JWpShFmasiNbVqBQqi"}`,
 		},
-		// A128CBC
+		// A128CBC.
 		{
 			fromBase64URLBytes("5SeJepAQ8Hmza4bM_wAQjvW0cFbPo_0TBc-sPblNBKs"),
 			`{"protected":"eyJjdHkiOiJKV1QiLCJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2Iiwia2lkIjoidGVzdDI1NiJ9","iv":"oDjxSLU4joRZR9YybE83RQ","ciphertext":"y93rgZp209nvmbX8hvN0Zg","tag":"NrivXSKPqzkmcpQTThXpzQ"}`,
@@ -969,10 +978,12 @@ func TestSampleAESCBCHMACMessagesFromNodeJose(t *testing.T) {
 		if !assert.NoError(t, err, "unable to parse message sample.ciphertext=%v", sample.ciphertext) {
 			continue
 		}
+
 		plaintext, err := obj.Decrypt(sample.key)
 		if !assert.NoError(t, err, "unable to decrypt message sample.ciphertext=%v", sample.ciphertext) {
 			continue
 		}
+
 		assert.Equal(t, "Hello World", string(plaintext), "plaintext is not what we expected for msg sample.ciphertext=%v string(plaintext)=%v", sample.ciphertext, string(plaintext))
 	}
 }
@@ -984,6 +995,7 @@ func TestTamperedJWE(t *testing.T) {
 		Recipient{Algorithm: DIRECT, Key: key}, nil)
 
 	var plaintext = []byte("Lorem ipsum dolor sit amet")
+
 	object, _ := encrypter.Encrypt(plaintext)
 
 	serialized := object.FullSerialize()
@@ -1001,7 +1013,7 @@ func TestTamperedJWE(t *testing.T) {
 }
 
 func TestJWEWithNullAlg(t *testing.T) {
-	// {"alg":null,"enc":"A128GCM"}
+	// {"alg":null,"enc":"A128GCM"}.
 	serialized := `{"protected":"eyJhbGciOm51bGwsImVuYyI6IkExMjhHQ00ifQ"}`
 	_, err := ParseEncrypted(serialized, []KeyAlgorithm{KeyAlgorithm("null")}, []ContentEncryption{A128GCM})
 	assert.Error(t, err)
@@ -1157,6 +1169,7 @@ func TestJWEFullSerializeOmitsTopLevelEncryptedKey(t *testing.T) {
 	require.NoError(t, err)
 
 	var members map[string]json.RawMessage
+
 	err = json.Unmarshal([]byte(obj.FullSerialize()), &members)
 	require.NoError(t, err, "unmarshal")
 
@@ -1425,6 +1438,7 @@ func TestParseEncryptedMaxRecipients(t *testing.T) {
 	// makeJWE creates a JWE with n recipients.
 	makeJWE := func(n int) string {
 		recipients := strings.TrimSuffix(strings.Repeat("{},", n), ",")
+
 		return `{"unprotected":{"alg":"RSA-OAEP","enc":"A128GCM"},"recipients":[` + recipients +
 			`],"iv":"AAAAAAAAAAAAAAAA","ciphertext":"AA","tag":"AAAAAAAAAAAAAAAAAAAAAA"}`
 	}
@@ -1432,7 +1446,7 @@ func TestParseEncryptedMaxRecipients(t *testing.T) {
 	testCases := []struct {
 		name       string
 		recipients int
-		limit      int // Limits.MaxRecipients
+		limit      int // Limits.MaxRecipients.
 		wantErr    bool
 	}{
 		{name: "at limit", recipients: 32},
@@ -1449,6 +1463,7 @@ func TestParseEncryptedMaxRecipients(t *testing.T) {
 				require.ErrorContains(t, err, "too many recipients", "expected too many recipients error")
 				return
 			}
+
 			require.NoError(t, err, "unexpected error")
 			assert.Len(t, obj.recipients, tc.recipients)
 		})

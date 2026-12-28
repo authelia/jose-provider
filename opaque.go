@@ -37,12 +37,14 @@ type opaqueSigner struct {
 
 func newOpaqueSigner(alg SignatureAlgorithm, signer OpaqueSigner, limits Limits) (recipientSigInfo, error) {
 	var algSupported bool
+
 	for _, salg := range signer.Algs() {
 		if alg == salg {
 			algSupported = true
 			break
 		}
 	}
+
 	if !algSupported {
 		return recipientSigInfo{}, ErrUnsupportedAlgorithm
 	}
@@ -139,7 +141,7 @@ func (o *opaqueVerifier) verifyPayload(payload []byte, signature []byte, alg Sig
 // Note: this cannot currently be implemented outside this package because of its
 // unexported method.
 type OpaqueKeyEncrypter interface {
-	// KeyID returns the kid
+	// KeyID returns the kid.
 	KeyID() string
 	// Algs returns a list of supported key encryption algorithms.
 	Algs() []KeyAlgorithm
@@ -153,12 +155,14 @@ type opaqueKeyEncrypter struct {
 
 func newOpaqueKeyEncrypter(alg KeyAlgorithm, encrypter OpaqueKeyEncrypter) (recipientKeyInfo, error) {
 	var algSupported bool
+
 	for _, salg := range encrypter.Algs() {
 		if alg == salg {
 			algSupported = true
 			break
 		}
 	}
+
 	if !algSupported {
 		return recipientKeyInfo{}, ErrUnsupportedAlgorithm
 	}

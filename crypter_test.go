@@ -60,7 +60,7 @@ func TestCompressionError(t *testing.T) {
 	// if err != nil {
 	// 	t.Fatal(err)
 	// }
-	// t.Logf(jwe.FullSerialize())
+	// t.Logf(jwe.FullSerialize()).
 
 	jweBytes := `{
 		"protected":"eyJhbGciOiJBMTI4S1ciLCJlbmMiOiJBMTI4R0NNIiwiemlwIjoiREVGIn0",
@@ -211,13 +211,15 @@ func RoundtripJWE(
 	decryptionKey any,
 ) error {
 	var rcpt Recipient
+
 	switch keyAlg {
 	case PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW:
-		// use 1k iterations instead of 100k to reduce computational cost
+		// use 1k iterations instead of 100k to reduce computational cost.
 		rcpt = Recipient{Algorithm: keyAlg, Key: encryptionKey, PBES2Count: 1000}
 	default:
 		rcpt = Recipient{Algorithm: keyAlg, Key: encryptionKey}
 	}
+
 	enc, err := NewEncrypter(encAlg, rcpt, &EncrypterOptions{Compression: compressionAlg})
 	require.NoError(t, err, "error on new encrypter")
 
@@ -231,7 +233,7 @@ func RoundtripJWE(
 	parsed, err := ParseEncrypted(msg, []KeyAlgorithm{keyAlg}, []ContentEncryption{encAlg})
 	require.NoError(t, err, "error in parse: %s, on msg '%s'", err, msg)
 
-	// (Maybe) mangle object
+	// (Maybe) mangle object.
 	skip := corrupter(parsed)
 	if skip {
 		t.Skip("corrupter indicated message should be skipped")
@@ -252,7 +254,7 @@ func RoundtripJWE(
 }
 
 func TestRoundtripsJWE(t *testing.T) {
-	// Test matrix
+	// Test matrix.
 	keyAlgs := []KeyAlgorithm{
 		DIRECT, ECDH_ES, ECDH_ES_A128KW, ECDH_ES_A192KW, ECDH_ES_A256KW, A128KW, A192KW, A256KW,
 		RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512, A128GCMKW, A192GCMKW, A256GCMKW,
@@ -268,13 +270,13 @@ func TestRoundtripsJWE(t *testing.T) {
 
 	noCorruption := func(obj *JSONWebEncryption) bool { return false }
 
-	// Note: can't use AAD with compact serialization
+	// Note: can't use AAD with compact serialization.
 	aads := [][]byte{
 		nil,
 		[]byte("Ut enim ad minim veniam"),
 	}
 
-	// Test all different configurations
+	// Test all different configurations.
 	for _, alg := range keyAlgs {
 		for _, enc := range encAlgs {
 			for k, key := range generateTestKeys(alg, enc) {
@@ -293,7 +295,7 @@ func TestRoundtripsJWE(t *testing.T) {
 }
 
 func TestRoundtripsJWECorrupted(t *testing.T) {
-	// Test matrix
+	// Test matrix.
 	keyAlgs := []KeyAlgorithm{
 		DIRECT, ECDH_ES, ECDH_ES_A128KW, A128KW, RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512,
 		A128GCMKW, PBES2_HS256_A128KW,
@@ -313,6 +315,7 @@ func TestRoundtripsJWECorrupted(t *testing.T) {
 			slice[0] ^= 0xFF
 			return false
 		}
+
 		return true
 	}
 
@@ -321,6 +324,7 @@ func TestRoundtripsJWECorrupted(t *testing.T) {
 			*slice = (*slice)[:len(*slice)-1]
 			return false
 		}
+
 		return true
 	}
 
@@ -329,53 +333,57 @@ func TestRoundtripsJWECorrupted(t *testing.T) {
 			*slice = nil
 			return false
 		}
+
 		return true
 	}
 
 	corrupters := []func(*JSONWebEncryption) bool{
 		func(obj *JSONWebEncryption) bool {
-			// Set invalid ciphertext
+			// Set invalid ciphertext.
 			return bitflip(obj.ciphertext)
 		},
 		func(obj *JSONWebEncryption) bool {
-			// Set invalid auth tag
+			// Set invalid auth tag.
 			return bitflip(obj.tag)
 		},
 		func(obj *JSONWebEncryption) bool {
-			// Set invalid AAD
+			// Set invalid AAD.
 			return bitflip(obj.aad)
 		},
 		func(obj *JSONWebEncryption) bool {
-			// Mess with encrypted key
+			// Mess with encrypted key.
 			return bitflip(obj.recipients[0].encryptedKey)
 		},
 		func(obj *JSONWebEncryption) bool {
-			// Remove encrypted key
+			// Remove encrypted key.
 			return empty(&obj.recipients[0].encryptedKey)
 		},
 		func(obj *JSONWebEncryption) bool {
-			// Shorten encrypted key
+			// Shorten encrypted key.
 			return shorten(&obj.recipients[0].encryptedKey)
 		},
 		func(obj *JSONWebEncryption) bool {
-			// Mess with GCM-KW auth tag
+			// Mess with GCM-KW auth tag.
 			tag, _ := obj.protected.getTag()
+
 			skip := bitflip(tag.bytes())
 			if skip {
 				return true
 			}
+
 			require.NoError(t, obj.protected.set(headerTag, tag))
+
 			return false
 		},
 	}
 
-	// Note: can't use AAD with compact serialization
+	// Note: can't use AAD with compact serialization.
 	aads := [][]byte{
 		nil,
 		[]byte("Ut enim ad minim veniam"),
 	}
 
-	// Test all different configurations
+	// Test all different configurations.
 	for _, alg := range keyAlgs {
 		for _, enc := range encAlgs {
 			for k, key := range generateTestKeys(alg, enc) {
@@ -440,11 +448,11 @@ func TestEncrypterWithBrokenRand(t *testing.T) {
 	}
 	encAlgs := []ContentEncryption{A128GCM, A192GCM, A256GCM, A128CBC_HS256, A192CBC_HS384, A256CBC_HS512}
 
-	// Break rand reader
+	// Break rand reader.
 	readers := []func() io.Reader{
-		// Totally broken
+		// Totally broken.
 		func() io.Reader { return bytes.NewReader([]byte{}) },
-		// Not enough bytes
+		// Not enough bytes.
 		func() io.Reader { return io.LimitReader(rand.Reader, 20) },
 	}
 
@@ -454,16 +462,19 @@ func TestEncrypterWithBrokenRand(t *testing.T) {
 				for i, getReader := range readers {
 					t.Run(fmt.Sprintf("keyAlg=%s,enc=%s,key=%d,reader=%d", keyAlg, encAlg, k, i), func(t *testing.T) {
 						randReader = getReader()
+
 						defer resetRandReader()
 
 						var rcpt Recipient
+
 						switch keyAlg {
 						case PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW:
-							// use 1k iterations instead of 100k to reduce computational cost
+							// use 1k iterations instead of 100k to reduce computational cost.
 							rcpt = Recipient{Algorithm: keyAlg, Key: key.enc, PBES2Count: 1000}
 						default:
 							rcpt = Recipient{Algorithm: keyAlg, Key: key.enc}
 						}
+
 						enc, err := NewEncrypter(encAlg, rcpt, nil)
 						require.NoError(t, err, "error on new encrypter")
 
@@ -546,10 +557,10 @@ func TestEncrypterOptions(t *testing.T) {
 	}
 	opts.WithType("JWT")
 	opts.WithContentType("JWT")
+
 	enc, err := NewEncrypter(A256GCM, Recipient{Algorithm: A256GCMKW, Key: sharedKey}, opts)
 	if err != nil {
-		fmt.Println(err)
-		assert.Fail(t, "Failed to create encrypter")
+		assert.Fail(t, "Failed to create encrypter", err)
 	}
 
 	assert.Equal(t, enc.Options(), *opts, "Encrypter options do not match")
@@ -568,10 +579,10 @@ func TestEncrypterExtraHeaderInclusion(t *testing.T) {
 	opts.WithType("JWT")
 	opts.WithContentType("JWT")
 	opts.WithHeader(HeaderKey("myCustomHeader"), "xyz")
+
 	enc, err := NewEncrypter(A256GCM, Recipient{Algorithm: A256GCMKW, Key: sharedKey}, opts)
 	if err != nil {
-		fmt.Println(err)
-		assert.Fail(t, "Failed to create encrypter")
+		assert.Fail(t, "Failed to create encrypter", err)
 	}
 
 	assert.Equal(t, enc.Options(), *opts, "Encrypter options do not match")
@@ -676,7 +687,7 @@ func TestPBES2JWKEncryption(t *testing.T) {
 	  IHsrdZ_CCAiTc0HVkMbyq1M6qEhM-q5P6y1QCIrwg.
 	  0HFmhOzsQ98nNWJjIHkR7A`
 
-	// remove white spaces and line breaks
+	// remove white spaces and line breaks.
 	r := regexp.MustCompile(`\s`)
 	plaintext = r.ReplaceAll(plaintext, []byte(""))
 	serializationReference = r.ReplaceAllString(serializationReference, "")
@@ -836,7 +847,7 @@ func TestEncrypterWithPBES2(t *testing.T) {
 		PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW,
 	}
 
-	// Check with both strings and []byte
+	// Check with both strings and []byte.
 	recipientKeys := []any{"password", []byte("password")}
 	for _, key := range recipientKeys {
 		for _, alg := range algs {
@@ -1118,6 +1129,7 @@ func TestDecryptEmptyPlaintext(t *testing.T) {
 	require.NoError(t, err, "error on new encrypter")
 
 	var plaintext []byte
+
 	obj, err := enc.EncryptWithAuthData(plaintext, nil)
 	require.NoError(t, err, "error in encrypt")
 
@@ -1152,17 +1164,17 @@ func symmetricTestKey(size int) []testKey {
 }
 
 func TestDirectEncryptionKeySizeCheck(t *testing.T) {
-	// 16-byte key
+	// 16-byte key.
 	key16 := []byte("0123456789ABCDEF")
 
-	// 32-byte key
+	// 32-byte key.
 	key32 := []byte("0123456789ABCDEF0123456789ABCDEF")
 
-	// AES-128 with 32-byte key should reject
+	// AES-128 with 32-byte key should reject.
 	_, err := NewEncrypter(A128GCM, Recipient{Algorithm: DIRECT, Key: key32}, nil)
 	assert.Same(t, ErrInvalidKeySize, err, "Should reject AES-128 with 32-byte key")
 
-	// AES-256 with 16-byte key should reject
+	// AES-256 with 16-byte key should reject.
 	_, err = NewEncrypter(A256GCM, Recipient{Algorithm: DIRECT, Key: key16}, nil)
 	assert.Same(t, ErrInvalidKeySize, err, "Should reject AES-256 with 16-byte key")
 }
@@ -1202,11 +1214,12 @@ func generateTestKeys(keyAlg KeyAlgorithm, encAlg ContentEncryption) []testKey {
 			enc: &rsaTestKey.PublicKey,
 		}}
 	case PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW:
-		// size does not matter, use random integer
+		// size does not matter, use random integer.
 		i, err := rand.Int(rand.Reader, big.NewInt(64))
 		if err != nil {
 			panic(err)
 		}
+
 		return symmetricTestKey(int(i.Int64()))
 	}
 
@@ -1383,6 +1396,7 @@ func benchEncrypt(chunkKey, primKey string, b *testing.B) {
 	}
 
 	b.SetBytes(int64(len(data)))
+
 	for i := 0; i < b.N; i++ {
 		if _, err := enc.Encrypt(data); err != nil {
 			b.Fatal(err)
@@ -1561,6 +1575,7 @@ func benchDecrypt(chunkKey, primKey string, b *testing.B) {
 
 	b.SetBytes(int64(len(chunk)))
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		if _, err := data.Decrypt(dec); err != nil {
 			b.Fatal(err)
@@ -1573,6 +1588,7 @@ func mustEncrypter(keyAlg KeyAlgorithm, encAlg ContentEncryption, encryptionKey 
 	if err != nil {
 		panic(err)
 	}
+
 	return enc
 }
 
@@ -1637,7 +1653,7 @@ func TestDecryptAcceptsContentEncryptionKeyOfCorrectSize(t *testing.T) {
 	}
 }
 
-// RFC 7516 Section 11.5: a key wrapped with one OAEP hash and labelled as another must fail as any other
+// RFC 7516 Section 11.5: a key wrapped with one OAEP hash and labeled as another must fail as any other
 // undecryptable message does.
 func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 	expected := []byte("Lorem ipsum dolor sit amet")
@@ -1653,8 +1669,8 @@ func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 	}
 
 	for _, wrapped := range algs {
-		for _, labelled := range algs {
-			t.Run(fmt.Sprintf("wrapped=%s,labelled=%s", wrapped.alg, labelled.alg), func(t *testing.T) {
+		for _, labeled := range algs {
+			t.Run(fmt.Sprintf("wrapped=%s,labeled=%s", wrapped.alg, labeled.alg), func(t *testing.T) {
 				body := newAESCBC(32)
 				cek := mustRandomBytes(t, body.keySize())
 
@@ -1662,7 +1678,7 @@ func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 				require.NoError(t, err)
 
 				protected := base64.RawURLEncoding.EncodeToString(
-					[]byte(`{"alg":"` + string(labelled.alg) + `","enc":"A256CBC-HS512"}`))
+					[]byte(`{"alg":"` + string(labeled.alg) + `","enc":"A256CBC-HS512"}`))
 
 				parts, err := body.encrypt(cek, []byte(protected), expected)
 				require.NoError(t, err)
@@ -1675,13 +1691,13 @@ func TestDecryptRejectsMismatchedOAEPHash(t *testing.T) {
 					base64.RawURLEncoding.EncodeToString(parts.tag),
 				}, ".")
 
-				object, err := ParseEncryptedCompact(serialized, []KeyAlgorithm{labelled.alg}, []ContentEncryption{A256CBC_HS512})
+				object, err := ParseEncryptedCompact(serialized, []KeyAlgorithm{labeled.alg}, []ContentEncryption{A256CBC_HS512})
 				require.NoError(t, err)
 
 				plaintext, err := object.Decrypt(rsaTestKey)
 				_, _, plaintextMulti, errMulti := object.DecryptMulti(rsaTestKey)
 
-				if wrapped.alg == labelled.alg {
+				if wrapped.alg == labeled.alg {
 					require.NoError(t, err)
 					require.NoError(t, errMulti)
 					assert.Equal(t, expected, plaintext)
@@ -2087,7 +2103,7 @@ func TestNewEncrypterRejectsUnhonouredRecipientParameters(t *testing.T) {
 			false,
 		},
 		{
-			"DirectKeyHonoursThem",
+			"DirectKeyHonorsThem",
 			Recipient{Algorithm: PBES2_HS256_A128KW, Key: password, PBES2Count: 8192},
 			nil,
 			false,

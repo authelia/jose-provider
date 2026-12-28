@@ -63,7 +63,7 @@ var vectorKeyAlgs = []KeyAlgorithm{
 func loadVectors(t *testing.T, name string) vectorFile {
 	t.Helper()
 
-	data, err := os.ReadFile("testdata/" + name)
+	data, err := os.ReadFile("test/fixtures/" + name + ".json")
 	require.NoError(t, err)
 
 	var file vectorFile
@@ -109,9 +109,9 @@ func (v vector) checkPayload(t *testing.T, actual []byte) {
 
 func TestVectors(t *testing.T) {
 	names := []string{
-		"rfc7515.json", "rfc7516.json", "rfc7517.json", "rfc7519.json", "rfc7520.json", "rfc7638.json", "rfc7797.json",
-		"rfc8037.json", "rfc9964.json", "interop-hpke-jose.json", "interop-joserfc.json", "interop-josekit.json",
-		"interop-jwcrypto.json", "interop-leading-zeros.json", "interop-panva-jose.json",
+		"rfc7515/vectors", "rfc7516/vectors", "rfc7517/vectors", "rfc7519/vectors", "rfc7520/vectors",
+		"rfc7638/vectors", "rfc7797/vectors", "rfc8037/vectors", "rfc9964/vectors", "hpke-jose/vectors",
+		"joserfc/vectors", "josekit/vectors", "jwcrypto/vectors", "panva-jose/leading-zeros", "panva-jose/vectors",
 	}
 
 	for _, name := range names {
@@ -184,7 +184,7 @@ func testVectorJWK(t *testing.T, v vector) {
 }
 
 // checkVectorJWS returns the error of parsing or verifying the message, and asserts everything else about it.
-func checkVectorJWS(t *testing.T, v vector, serialization, message string) error {
+func checkVectorJWS(t *testing.T, v vector, serialization, message string) error { //nolint:gocyclo // The checks are easier to audit together.
 	payload, err := base64.RawURLEncoding.DecodeString(v.Payload)
 	require.NoError(t, err)
 

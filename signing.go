@@ -17,7 +17,7 @@ import (
 	"authelia.com/provider/jose/internal/json"
 )
 
-// NonceSource represents a source of random nonces to go into JWS objects
+// NonceSource represents a source of random nonces to go into JWS objects.
 type NonceSource interface {
 	Nonce() (string, error)
 }
@@ -31,10 +31,10 @@ type Signer interface {
 // SigningKey represents an algorithm/key used to sign a message.
 //
 // Key must have one of these types:
-//   - ed25519.PrivateKey
-//   - *mldsa.PrivateKey (requires Go 1.27 or later)
-//   - *ecdsa.PrivateKey
-//   - *rsa.PrivateKey
+//   - [ed25519.PrivateKey]
+//   - *[mldsa.PrivateKey] (requires Go 1.27 or later)
+//   - *[ecdsa.PrivateKey]
+//   - *[rsa.PrivateKey]
 //   - *JSONWebKey
 //   - JSONWebKey
 //   - []byte (an HMAC key)
@@ -88,7 +88,9 @@ func (so *SignerOptions) WithHeader(k HeaderKey, v any) *SignerOptions {
 	if so.ExtraHeaders == nil {
 		so.ExtraHeaders = map[HeaderKey]any{}
 	}
+
 	so.ExtraHeaders[k] = v
+
 	return so
 }
 
@@ -131,6 +133,7 @@ func (so *SignerOptions) WithBase64(b64 bool) *SignerOptions {
 		so.WithHeader(headerB64, b64)
 		so.WithCritical(headerB64)
 	}
+
 	return so
 }
 
@@ -301,6 +304,7 @@ func (r recipientSigInfo) getPublicKey() *JSONWebKey {
 	if r.publicKey == nil {
 		return nil
 	}
+
 	return r.publicKey()
 }
 
@@ -310,12 +314,12 @@ func staticPublicKey(jwk *JSONWebKey) func() *JSONWebKey {
 	}
 }
 
-// NewSigner creates an appropriate signer based on the key type
+// NewSigner creates an appropriate signer based on the key type.
 func NewSigner(sig SigningKey, opts *SignerOptions) (Signer, error) {
 	return NewMultiSigner([]SigningKey{sig}, opts)
 }
 
-// NewMultiSigner creates a signer for multiple recipients
+// NewMultiSigner creates a signer for multiple recipients.
 func NewMultiSigner(sigs []SigningKey, opts *SignerOptions) (Signer, error) {
 	signer := &genericSigner{recipients: []recipientSigInfo{}}
 
@@ -347,7 +351,7 @@ func NewMultiSigner(sigs []SigningKey, opts *SignerOptions) (Signer, error) {
 	return signer, nil
 }
 
-// newVerifier creates a verifier based on the key type
+// newVerifier creates a verifier based on the key type.
 func newVerifier(verificationKey any, limits Limits) (payloadVerifier, error) {
 	switch verificationKey := verificationKey.(type) {
 	case ed25519.PublicKey:
@@ -393,6 +397,7 @@ func newVerifier(verificationKey any, limits Limits) (payloadVerifier, error) {
 		if verifier, ok, err := mldsaVerifier(verificationKey); ok {
 			return verifier, err
 		}
+
 		return nil, ErrUnsupportedKeyType
 	}
 }
@@ -404,6 +409,7 @@ func (ctx *genericSigner) addRecipient(alg SignatureAlgorithm, signingKey any) e
 	}
 
 	ctx.recipients = append(ctx.recipients, recipient)
+
 	return nil
 }
 
@@ -431,6 +437,7 @@ func makeJWSRecipient(alg SignatureAlgorithm, signingKey any, limits Limits) (re
 		if recipient, ok, err := mldsaSigner(alg, signingKey); ok {
 			return recipient, err
 		}
+
 		return recipientSigInfo{}, ErrUnsupportedKeyType
 	}
 }
@@ -444,6 +451,7 @@ func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey, limits Limits) 
 	if err != nil {
 		return recipientSigInfo{}, err
 	}
+
 	if recipientPubKey := recipient.getPublicKey(); recipientPubKey != nil {
 		// This should be impossible, but let's check anyway.
 		if !recipientPubKey.IsPublic() {
@@ -457,17 +465,18 @@ func newJWKSigner(alg SignatureAlgorithm, signingKey JSONWebKey, limits Limits) 
 		publicKey.Key = recipientPubKey.Key
 
 		if publicKey.KeyOps != nil {
-			publicKey.KeyOps = []string{"verify"}
+			publicKey.KeyOps = []string{keyOpVerify}
 		}
 
 		recipient.publicKey = staticPublicKey(&publicKey)
 	} else {
 		recipient.keyID = signingKey.KeyID
 	}
+
 	return recipient, nil
 }
 
-func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
+func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) { //nolint:gocyclo // The steps are easier to audit together.
 	obj := &JSONWebSignature{limits: ctx.limits}
 	obj.payload = payload
 	obj.Signatures = make([]Signature, len(ctx.recipients))
@@ -493,11 +502,12 @@ func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
 
 				// MarshalJSON can fail for a semantically inconsistent key (an AKP
 				// key whose Algorithm contradicts its parameter set). Surface that
-				// as its own error rather than one wrapped by marshalling the header below.
+				// as its own error rather than one wrapped by marshaling the header below.
 				rawKey, err := marshalHeaderValue(recipientPubKey, ctx.limits)
 				if err != nil {
 					return nil, err
 				}
+
 				protected[headerJWK] = rawKey
 			} else {
 				keyID := recipientPubKey.KeyID
@@ -516,6 +526,7 @@ func (ctx *genericSigner) Sign(payload []byte) (*JSONWebSignature, error) {
 			if err != nil {
 				return nil, fmt.Errorf("go-jose/go-jose: Error generating nonce: %v", err)
 			}
+
 			protected[headerNonce] = nonce
 		}
 
@@ -610,10 +621,10 @@ func (ctx *genericSigner) Options() SignerOptions {
 // key the "kid" and "alg" admit and report only whether one of them worked.
 //
 // The verificationKey argument must have one of these types:
-//   - ed25519.PublicKey
-//   - *mldsa.PublicKey (requires Go 1.27 or later)
-//   - *ecdsa.PublicKey
-//   - *rsa.PublicKey
+//   - [ed25519.PublicKey]
+//   - *[mldsa.PublicKey] (requires Go 1.27 or later)
+//   - *[ecdsa.PublicKey]
+//   - *[rsa.PublicKey]
 //   - *JSONWebKey
 //   - JSONWebKey
 //   - *JSONWebKeySet
@@ -630,6 +641,7 @@ func (obj JSONWebSignature) Verify(verificationKey any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return obj.payload, nil
 }
 
@@ -662,7 +674,7 @@ func (obj JSONWebSignature) DetachedVerify(payload []byte, verificationKey any) 
 		// 4.1.11. "crit" (Critical) Header Parameter
 		// "When used, this Header Parameter MUST be integrity
 		// protected; therefore, it MUST occur only within the JWS
-		// Protected Header."
+		// Protected Header.".
 		if err := signature.header.checkNoCritical(); err != nil {
 			return err
 		}
@@ -731,6 +743,7 @@ func (obj JSONWebSignature) VerifyMulti(verificationKey any) (int, Signature, []
 	if err != nil {
 		return -1, Signature{}, nil, err
 	}
+
 	return idx, sig, obj.payload, nil
 }
 
@@ -753,7 +766,7 @@ func (obj JSONWebSignature) DetachedVerifyMulti(payload []byte, verificationKey 
 			// 4.1.11. "crit" (Critical) Header Parameter
 			// "When used, this Header Parameter MUST be integrity
 			// protected; therefore, it MUST occur only within the JWS
-			// Protected Header."
+			// Protected Header.".
 			err := signature.header.checkNoCritical()
 			if err != nil {
 				continue
@@ -761,7 +774,7 @@ func (obj JSONWebSignature) DetachedVerifyMulti(payload []byte, verificationKey 
 		}
 
 		if signature.protected != nil {
-			// Check for only supported critical headers
+			// Check for only supported critical headers.
 			err := signature.protected.checkSupportedCritical(supportedCritical)
 			if err != nil {
 				continue

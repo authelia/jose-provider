@@ -65,7 +65,7 @@ func (c Claims) Validate(e Expected) error {
 // expires. So if you're a client validating if the token is valid to
 // be submitted to a server, use leeway <=0, if you're a server
 // validation a token, use leeway >=0.
-func (c Claims) ValidateWithLeeway(e Expected, leeway time.Duration) error {
+func (c Claims) ValidateWithLeeway(e Expected, leeway time.Duration) error { //nolint:gocyclo // One check for each claim.
 	if e.Issuer != "" && e.Issuer != c.Issuer {
 		return ErrInvalidIssuer
 	}
@@ -80,6 +80,7 @@ func (c Claims) ValidateWithLeeway(e Expected, leeway time.Duration) error {
 
 	if len(e.AnyAudience) != 0 {
 		var intersection bool
+
 		for _, v := range e.AnyAudience {
 			if c.Audience.Contains(v) {
 				intersection = true
@@ -92,7 +93,7 @@ func (c Claims) ValidateWithLeeway(e Expected, leeway time.Duration) error {
 		}
 	}
 
-	// validate using the e.Time, or time.Now if not provided
+	// validate using the e.Time, or time.Now if not provided.
 	validationTime := e.Time
 	if validationTime.IsZero() {
 		validationTime = time.Now()

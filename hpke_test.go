@@ -61,9 +61,12 @@ type hpkeVector struct {
 }
 
 func TestHPKEVectors(t *testing.T) {
-	var vectors []hpkeVector
+	var vectors []hpkeVector //nolint:prealloc // The number of vectors is only known once they are read.
 
-	for _, name := range []string{"testdata/hpke-encrypt-22.json", "testdata/hpke-pq-pqt-02.json"} {
+	for _, name := range []string{
+		"test/fixtures/draft-ietf-jose-hpke-encrypt-22/key-encryption.json",
+		"test/fixtures/draft-ietf-jose-hpke-pq-pqt-02/key-encryption.json",
+	} {
 		data, err := os.ReadFile(name)
 		require.NoError(t, err)
 
@@ -224,6 +227,7 @@ func TestHPKEEncrypterRejects(t *testing.T) {
 		if err == nil {
 			_, err = encrypter.Encrypt([]byte("plaintext"))
 		}
+
 		assert.Error(t, err, "%s with %T", recipient.Algorithm, recipient.Key)
 	}
 
@@ -236,6 +240,7 @@ func TestHPKEEncrypterRejects(t *testing.T) {
 		encrypter, err := NewEncrypter(A256GCM, Recipient{Algorithm: HPKE_12_KE, Key: key.PublicKey()}, opts)
 		require.NoError(t, err)
 		opts.WithHeader(name, "AAAA")
+
 		_, err = encrypter.Encrypt([]byte("plaintext"))
 		assert.ErrorIs(t, err, ErrReservedHeaderParameter, "%s", name)
 	}
@@ -375,6 +380,7 @@ func TestHPKEJWKParseRejects(t *testing.T) {
 
 	// An embedded key, which comes from the sender, must not carry the private half.
 	var key JSONWebKey
+
 	data := fmt.Sprintf(`{"kty":"AKP","alg":"HPKE-12-KE","pub":%q,"priv":%q}`, pub, priv)
 	assert.ErrorContains(t, key.unmarshalJSON([]byte(data), false, Limits{}), "private parameters")
 	assert.NoError(t, key.unmarshalJSON([]byte(data), true, Limits{}))

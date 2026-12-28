@@ -7,6 +7,7 @@ package josecipher
 
 import (
 	"crypto"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,9 +50,7 @@ func TestVectorConcatKDF(t *testing.T) {
 		return
 	}
 
-	out := []byte{}
-	out = append(out, out0...)
-	out = append(out, out1...)
+	out := slices.Concat(out0, out1)
 
 	if !assert.Equal(t, expected, out, "did not receive expected output from concat kdf reader") {
 		return
@@ -72,10 +71,9 @@ func TestCache(t *testing.T) {
 	supPubInfo := []byte{}
 	supPrivInfo := []byte{}
 
-	outputs := [][]byte{}
-
-	// Read the same amount of data in different chunk sizes
+	// Read the same amount of data in different chunk sizes.
 	chunkSizes := []int{1, 2, 4, 8, 16, 32, 64, 128, 256, 512}
+	outputs := make([][]byte, 0, len(chunkSizes))
 
 	for _, c := range chunkSizes {
 		out := make([]byte, 1024)
@@ -112,6 +110,7 @@ func benchmarkKDF(b *testing.B, total int) {
 
 	b.ResetTimer()
 	b.SetBytes(int64(total))
+
 	for i := 0; i < b.N; i++ {
 		_, _ = reader.Read(out)
 	}

@@ -64,6 +64,7 @@ func TestStaticKeyGen(t *testing.T) {
 
 func TestAeadInvalidInput(t *testing.T) {
 	sample := []byte("1234567890123456")
+
 	tt := []aeadParts{
 		{},
 		{iv: sample, tag: sample},
@@ -99,15 +100,17 @@ func TestVectorsAESGCM(t *testing.T) {
 	expectedAuthtag := []byte{
 		92, 80, 104, 49, 133, 25, 161, 215, 173, 101, 219, 211, 136, 91, 210, 145}
 
-	// Mock random reader
+	// Mock random reader.
 	randReader = bytes.NewReader([]byte{
 		177, 161, 244, 128, 84, 143, 225, 115, 63, 180, 3, 255, 107, 154,
 		212, 246, 138, 7, 110, 91, 112, 46, 34, 105, 47, 130, 203, 46, 122,
 		234, 64, 252, 227, 197, 117, 252, 2, 219, 233, 68, 180, 225, 77, 219})
+
 	defer resetRandReader()
 
 	enc := newAESGCM(32)
 	key, _, _ := randomKeyGenerator{size: 32}.genKey()
+
 	out, err := enc.encrypt(key, aad, plaintext)
 	if !assert.NoError(t, err, "Unable to encrypt") {
 		return
@@ -133,7 +136,7 @@ func TestVectorPBES2_HS256A_128KW(t *testing.T) {
 		253, 182,
 	}
 
-	// PBES2-HS256+A128KW || 0x00 || p2s
+	// PBES2-HS256+A128KW || 0x00 || p2s.
 	salt := []byte{
 		80, 66, 69, 83, 50, 45, 72, 83, 50, 53, 54, 43, 65, 49, 50, 56, 75,
 		87, 0, 217, 96, 147, 112, 150, 117, 70, 247, 127, 8, 155, 137, 174,

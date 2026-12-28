@@ -113,6 +113,7 @@ func roundtripJWS(sigAlg jose.SignatureAlgorithm, serializer func(*jose.JSONWebS
 	}
 
 	input := []byte("Lorem ipsum dolor sit amet")
+
 	obj, err := signer.Sign(input)
 	if err != nil {
 		return fmt.Errorf("error on sign: %s", err)
@@ -133,7 +134,7 @@ func roundtripJWS(sigAlg jose.SignatureAlgorithm, serializer func(*jose.JSONWebS
 		return fmt.Errorf("error on verify: %s", err)
 	}
 
-	// Check that verify works with embedded keys (if present)
+	// Check that verify works with embedded keys (if present).
 	for i, sig := range obj.Signatures {
 		if sig.Header.JSONWebKey != nil {
 			_, err = obj.Verify(sig.Header.JSONWebKey)
@@ -142,7 +143,7 @@ func roundtripJWS(sigAlg jose.SignatureAlgorithm, serializer func(*jose.JSONWebS
 			}
 		}
 
-		// Check that the nonce correctly round-tripped (if present)
+		// Check that the nonce correctly round-tripped (if present).
 		if sig.Header.Nonce != nonce {
 			return fmt.Errorf("Incorrect nonce returned: [%s]", sig.Header.Nonce)
 		}
@@ -178,6 +179,7 @@ func generateSigningTestKey(sigAlg jose.SignatureAlgorithm) (sig, ver any) {
 	default:
 		panic("Must update test case")
 	}
+
 	return
 }
 

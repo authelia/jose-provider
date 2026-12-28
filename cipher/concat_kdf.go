@@ -47,7 +47,7 @@ func (ctx *concatKDF) Read(out []byte) (int, error) {
 	for copied < len(out) {
 		ctx.hasher.Reset()
 
-		// Write on a hash.Hash never fails
+		// Write on a hash.Hash never fails.
 		_ = binary.Write(ctx.hasher, binary.BigEndian, ctx.i)
 		_, _ = ctx.hasher.Write(ctx.z)
 		_, _ = ctx.hasher.Write(ctx.info)

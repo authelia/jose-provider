@@ -12,8 +12,8 @@ main purpose is to facilitate dealing with JOSE messages when testing or debuggi
 
 ## Installation
 
-```
-$ go install authelia.com/provider/jose/jose-util@latest
+```shell
+go install authelia.com/provider/jose/jose-util@latest
 ```
 
 ## Usage
@@ -34,13 +34,12 @@ RSA/EC keys. Keys must be in PEM, DER or JWK formats.
 
 ## Testing
 
-`cram` is used for testing. This can be installed with pip or `sudo apt install python-cram` See the travis file for how
-this is used in testing. For example, `go build && PATH=$PWD:$PATH cram -v jose-util.t`
+The tests are in `jose-util.t`, for [cram](https://pypi.org/project/cram/), which `pipx install cram` installs. In this
+directory:
 
-## Testing
-
-`cram` is used for testing. This can be installed with pip or `sudo apt install python-cram` See the travis file for how
-this is used in testing. For example, `go build && PATH=$PWD:$PATH cram -v jose-util.t`
+```shell
+go build && PATH="${PWD}:${PATH}" cram -v jose-util.t
+```
 
 ## Examples
 

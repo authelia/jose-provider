@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+// Package josecipher has the algorithms of RFC 7518 which the standard library does not have: AES-CBC with HMAC, the
+// Concat KDF, ECDH-ES and AES key wrap.
 package josecipher
 
 import (
@@ -41,6 +43,7 @@ func NewCBCHMAC(key []byte, newBlockCipher func([]byte) (cipher.Block, error)) (
 	// RFC 7518 Section 5.2 defines AES_CBC_HMAC_SHA2 for these three sizes only. Without a default the switch
 	// left hash nil for anything else, and the AEAD panicked the first time it computed an auth tag.
 	var hash func() hash.Hash
+
 	switch keySize {
 	case 16:
 		hash = sha256.New
@@ -60,7 +63,7 @@ func NewCBCHMAC(key []byte, newBlockCipher func([]byte) (cipher.Block, error)) (
 	}, nil
 }
 
-// An AEAD based on CBC+HMAC
+// An AEAD based on CBC+HMAC.
 type cbcAEAD struct {
 	hash         func() hash.Hash
 	authtagBytes int
@@ -81,7 +84,7 @@ func (ctx *cbcAEAD) Overhead() int {
 // Seal encrypts and authenticates the plaintext.
 func (ctx *cbcAEAD) Seal(dst, nonce, plaintext, data []byte) []byte {
 	// Output buffer; must take care not to mangle plaintext input.
-	ciphertext := make([]byte, uint64(len(plaintext))+uint64(ctx.Overhead()))[:len(plaintext)]
+	ciphertext := make([]byte, uint64(len(plaintext))+uint64(ctx.Overhead()))[:len(plaintext)] //nolint:gosec // G115: a few octets.
 	copy(ciphertext, plaintext)
 	ciphertext = padBuffer(ciphertext, ctx.blockCipher.BlockSize())
 
@@ -105,6 +108,7 @@ func (ctx *cbcAEAD) Open(dst, nonce, ciphertext, data []byte) ([]byte, error) {
 
 	offset := len(ciphertext) - ctx.authtagBytes
 	expectedTag := ctx.computeAuthTag(data, nonce, ciphertext[:offset])
+
 	match := subtle.ConstantTimeCompare(expectedTag, ciphertext[offset:])
 	if match != 1 {
 		return nil, errors.New("go-jose/go-jose: invalid ciphertext (auth tag mismatch)")
@@ -112,7 +116,7 @@ func (ctx *cbcAEAD) Open(dst, nonce, ciphertext, data []byte) ([]byte, error) {
 
 	cbc := cipher.NewCBCDecrypter(ctx.blockCipher, nonce)
 
-	// Make copy of ciphertext buffer, don't want to modify in place
+	// Make copy of ciphertext buffer, don't want to modify in place.
 	buffer := append([]byte{}, ciphertext[:offset]...)
 
 	// CBC always pads, so a valid ciphertext is a non-zero whole number of
@@ -124,7 +128,7 @@ func (ctx *cbcAEAD) Open(dst, nonce, ciphertext, data []byte) ([]byte, error) {
 
 	cbc.CryptBlocks(buffer, buffer)
 
-	// Remove padding
+	// Remove padding.
 	plaintext, err := unpadBuffer(buffer, ctx.blockCipher.BlockSize())
 	if err != nil {
 		return nil, err
@@ -136,7 +140,7 @@ func (ctx *cbcAEAD) Open(dst, nonce, ciphertext, data []byte) ([]byte, error) {
 	return ret, nil
 }
 
-// Compute an authentication tag
+// Compute an authentication tag.
 func (ctx *cbcAEAD) computeAuthTag(aad, nonce, ciphertext []byte) []byte {
 	buffer := make([]byte, uint64(len(aad))+uint64(len(nonce))+uint64(len(ciphertext))+8)
 	n := 0
@@ -164,19 +168,21 @@ func resize(in []byte, n uint64) (head, tail []byte) {
 	}
 
 	tail = head[len(in):]
+
 	return
 }
 
-// Apply padding
+// Apply padding.
 func padBuffer(buffer []byte, blockSize int) []byte {
 	missing := blockSize - (len(buffer) % blockSize)
-	ret, out := resize(buffer, uint64(len(buffer))+uint64(missing))
-	padding := bytes.Repeat([]byte{byte(missing)}, missing)
+	ret, out := resize(buffer, uint64(len(buffer))+uint64(missing)) //nolint:gosec // G115: from 1 to the block size.
+	padding := bytes.Repeat([]byte{byte(missing)}, missing)         //nolint:gosec // G115: see above.
 	copy(out, padding)
+
 	return ret
 }
 
-// Remove padding
+// Remove padding.
 func unpadBuffer(buffer []byte, blockSize int) ([]byte, error) {
 	if len(buffer) == 0 || len(buffer)%blockSize != 0 {
 		return nil, errors.New("go-jose/go-jose: invalid padding")

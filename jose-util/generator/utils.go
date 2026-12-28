@@ -13,18 +13,23 @@ import (
 	"authelia.com/provider/jose"
 )
 
+// LoadJSONWebKey parses a JWK, and returns an error if it is not valid, or if whether it is public differs from pub.
 func LoadJSONWebKey(json []byte, pub bool) (*jose.JSONWebKey, error) {
 	var jwk jose.JSONWebKey
+
 	err := jwk.UnmarshalJSON(json)
 	if err != nil {
 		return nil, err
 	}
+
 	if !jwk.Valid() {
 		return nil, errors.New("invalid JWK key")
 	}
+
 	if jwk.IsPublic() != pub {
 		return nil, errors.New("priv/pub JWK key mismatch")
 	}
+
 	return &jwk, nil
 }
 
@@ -37,7 +42,7 @@ func LoadPublicKey(data []byte) (any, error) {
 		input = block.Bytes
 	}
 
-	// Try to load SubjectPublicKeyInfo
+	// Try to load SubjectPublicKeyInfo.
 	pub, err0 := x509.ParsePKIXPublicKey(input)
 	if err0 == nil {
 		return pub, nil
@@ -66,6 +71,7 @@ func LoadPrivateKey(data []byte) (any, error) {
 	}
 
 	var priv any
+
 	priv, err0 := x509.ParsePKCS1PrivateKey(input)
 	if err0 == nil {
 		return priv, nil

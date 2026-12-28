@@ -143,7 +143,7 @@ func newIntegratedEncrypter(enc ContentEncryption, recipient Recipient, opts *En
 	return encrypter, nil
 }
 
-// checkExtraHeaders rejects the extra headers which this encrypter determines itself or cannot honour. "ek" is not allowed,
+// checkExtraHeaders rejects the extra headers which this encrypter determines itself or cannot honor. "ek" is not allowed,
 // and "psk_id" would claim a mode which is not implemented.
 func (ctx *integratedEncrypter) checkExtraHeaders() error {
 	return checkExtraHeaders(ctx.extraHeaders, headerAlgorithm, headerEncryption, headerCompression, headerCritical, headerEK, headerPSKID)

@@ -61,29 +61,32 @@ func TestExpiryAndNotBefore(t *testing.T) {
 		Expiry:    NewNumericDate(now),
 	}
 
-	// expired - default leeway (1 minute)
+	// expired - default leeway (1 minute).
 	assert.NoError(t, c.Validate(Expected{Time: now}))
+
 	err := c.Validate(Expected{Time: now.Add(2 * DefaultLeeway)})
 	if assert.Error(t, err) {
 		assert.Equal(t, ErrExpired, err)
 	}
-	// some error is okay (leeway)
+	// some error is okay (leeway).
 	assert.NoError(t, c.Validate(Expected{Time: now.Add(DefaultLeeway - time.Second)}))
 
-	// expired - no leeway
+	// expired - no leeway.
 	assert.NoError(t, c.ValidateWithLeeway(Expected{Time: now.Add(-1 * time.Second)}, 0))
+
 	err = c.ValidateWithLeeway(Expected{Time: now}, 0)
 	if assert.Error(t, err) {
 		assert.Equal(t, ErrExpired, err)
 	}
 
-	// not before - default leeway (1 minute)
+	// not before - default leeway (1 minute).
 	assert.NoError(t, c.Validate(Expected{Time: twelveHoursAgo}))
+
 	err = c.Validate(Expected{Time: twelveHoursAgo.Add(-2 * DefaultLeeway)})
 	if assert.Error(t, err) {
 		assert.Equal(t, ErrNotValidYet, err)
 	}
-	// some error is okay (leeway)
+	// some error is okay (leeway).
 	assert.NoError(t, c.Validate(Expected{Time: twelveHoursAgo.Add(-DefaultLeeway)}))
 }
 
@@ -102,21 +105,23 @@ func TestIssuedInFuture(t *testing.T) {
 	assert.NoError(t, c.Validate(Expected{Time: now}))
 	assert.NoError(t, c.Validate(Expected{Time: now.Add(2 * DefaultLeeway)}))
 
-	// cannot be issued in the future
+	// cannot be issued in the future.
 	err := c.Validate(Expected{Time: now.Add(-2 * DefaultLeeway)})
 	if assert.Error(t, err) {
 		assert.Equal(t, ErrIssuedInTheFuture, err)
 	}
+
 	err = c.Validate(Expected{Time: now.Add(-DefaultLeeway - 1)})
 	if assert.Error(t, err) {
 		assert.Equal(t, ErrIssuedInTheFuture, err)
 	}
 
-	// valid when we are within the default leeway
+	// valid when we are within the default leeway.
 	assert.NoError(t, c.Validate(Expected{Time: now.Add(-DefaultLeeway)}))
 
-	// no leeway: valid up to the exact time; expired if issued one ns in the future
+	// no leeway: valid up to the exact time; expired if issued one ns in the future.
 	assert.NoError(t, c.ValidateWithLeeway(Expected{Time: now}, 0))
+
 	err = c.ValidateWithLeeway(Expected{Time: now.Add(-1)}, 0)
 	if assert.Error(t, err) {
 		assert.Equal(t, ErrIssuedInTheFuture, err)
@@ -159,7 +164,7 @@ func TestOptionalDateClaims(t *testing.T) {
 			err := tc.claim.Validate(expect)
 			assert.Equal(t, err, tc.want)
 
-			// test with zero expected time: should not change anything
+			// test with zero expected time: should not change anything.
 			expect = Expected{}
 			err = tc.claim.Validate(expect)
 			assert.Equal(t, err, tc.want)

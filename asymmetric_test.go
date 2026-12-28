@@ -243,10 +243,10 @@ func TestInvalidECDecrypt(t *testing.T) {
 	generator := randomKeyGenerator{size: 16}
 
 	recipient := recipientInfo{
-		// decryptKey will error out before the contents here matter
+		// decryptKey will error out before the contents here matter.
 		encryptedKey: []byte("not used"),
 	}
-	// Missing epk header
+	// Missing epk header.
 	headers := rawHeader{}
 
 	require.NoError(t, headers.set(headerAlgorithm, ECDH_ES))
@@ -255,7 +255,7 @@ func TestInvalidECDecrypt(t *testing.T) {
 	_, err := dec.decryptKey(headers, &recipient, generator)
 	assert.EqualError(t, err, want)
 
-	// Invalid epk header
+	// Invalid epk header.
 	invalid := json.RawMessage("invalid")
 	headers["epk"] = &invalid
 
@@ -305,10 +305,12 @@ func TestPKCSDecryptNeverFails(t *testing.T) {
 
 	for i := 1; i < 50; i++ {
 		payload := make([]byte, 256)
+
 		_, err := io.ReadFull(rand.Reader, payload)
 		if !assert.NoError(t, err, "Unable to get random data") {
 			return
 		}
+
 		_, err = dec.decrypt(payload, RSA1_5, keygen)
 		if !assert.NoError(t, err, "PKCS1v1.5 decrypt should never fail") {
 			return
@@ -330,8 +332,10 @@ func BenchmarkPKCSDecryptWithValidPayloads(b *testing.B) {
 
 	b.StopTimer()
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		plaintext := make([]byte, 32)
+
 		_, err = io.ReadFull(rand.Reader, plaintext)
 		if err != nil {
 			panic(err)
@@ -347,8 +351,11 @@ func BenchmarkPKCSDecryptWithValidPayloads(b *testing.B) {
 		}
 
 		b.StartTimer()
+
 		_, err = dec.decrypt(ciphertext, RSA1_5, keygen)
+
 		b.StopTimer()
+
 		if err != nil {
 			panic(err)
 		}
@@ -373,8 +380,10 @@ func BenchmarkPKCSDecryptWithInvalidPayloads(b *testing.B) {
 
 	b.StopTimer()
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		plaintext := make([]byte, 16)
+
 		_, err = io.ReadFull(rand.Reader, plaintext)
 		if err != nil {
 			panic(err)
@@ -385,12 +394,15 @@ func BenchmarkPKCSDecryptWithInvalidPayloads(b *testing.B) {
 			panic(err)
 		}
 
-		// Do some simple scrambling
+		// Do some simple scrambling.
 		ciphertext[128] ^= 0xFF
 
 		b.StartTimer()
+
 		_, err = dec.decrypt(ciphertext, RSA1_5, keygen)
+
 		b.StopTimer()
+
 		if err != nil {
 			panic(err)
 		}
@@ -417,7 +429,7 @@ func TestInvalidEllipticCurve(t *testing.T) {
 }
 
 func TestInvalidECPublicKey(t *testing.T) {
-	// Invalid key
+	// Invalid key.
 	invalid := &ecdsa.PrivateKey{
 		PublicKey: ecdsa.PublicKey{
 			Curve: elliptic.P256(),
@@ -887,10 +899,10 @@ func TestRSARejectsNilKeys(t *testing.T) {
 // reached crypto/ed25519 unscreened.
 func TestEd25519VerifyRejectsLowOrderKey(t *testing.T) {
 	publicKey := make(ed25519.PublicKey, ed25519.PublicKeySize)
-	publicKey[0] = 0x01 // identity point
+	publicKey[0] = 0x01 // identity point.
 
 	signature := make([]byte, ed25519.SignatureSize)
-	signature[0] = 0x01 // R = identity, S = 0
+	signature[0] = 0x01 // R = identity, S = 0.
 
 	// Precondition: crypto/ed25519 itself accepts this, for any message.
 	require.True(t, ed25519.Verify(publicKey, []byte("first message"), signature), "precondition failed: crypto/ed25519 rejected the forgery")

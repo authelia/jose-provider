@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+[default]
+locale = "en-us"
+extend-ignore-re = [
+    # shell shebang pattern
+    "\\(ba\\|da\\|a\\|k\\|z\\)\\?sh",
+    # base64 and base64url values, such as keys and tokens
+    "[A-Za-z0-9+/_-]{32,}",
+    "\\beyJ[A-Za-z0-9._-]+",
+    "[._A-Za-z0-9-]*[A-Za-z0-9_-]{22}(`|\" })",
+    "[A-Za-z0-9+/]{8,}=`",
+    "\"ciphertext\":\"[A-Za-z0-9_-]+\"",
+]
+
+[default.extend-words]
+# CBOR Object Signing and Encryption
+COSE = "COSE"
+# The name of an interface.
+Encrypter = "Encrypter"
+encrypter = "encrypter"
+# A variable in the tests, for serialized.
+ser = "ser"
+
+[files]
+ignore-hidden = false
+extend-exclude = [".git/", ".claude/", "graphify-out/", "specs/", "test/fixtures/", "go.sum"]

@@ -21,10 +21,11 @@ type JSONWebToken struct {
 	Headers           []jose.Header
 }
 
+// NestedJSONWebToken represents a signed JSON Web Token which is encrypted.
 type NestedJSONWebToken struct {
 	enc     *jose.JSONWebEncryption
 	Headers []jose.Header
-	// Used when parsing and decrypting an input
+	// Used when parsing and decrypting an input.
 	allowedSignatureAlgorithms []jose.SignatureAlgorithm
 	opts                       []jose.Option
 }
@@ -56,18 +57,22 @@ func (t *JSONWebToken) UnsafeClaimsWithoutVerification(dest ...any) error {
 	if t.unverifiedPayload == nil {
 		return fmt.Errorf("go-jose/go-jose: Cannot get unverified claims")
 	}
+
 	claims := t.unverifiedPayload()
 	if !isJSONObject(claims) {
 		return ErrInvalidClaims
 	}
+
 	for _, d := range dest {
 		if err := json.Unmarshal(claims, d); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
+// Decrypt decrypts the token, and parses the signed token inside, whose signature is yet to be verified.
 func (t *NestedJSONWebToken) Decrypt(decryptionKey any) (*JSONWebToken, error) {
 	b, err := t.enc.Decrypt(decryptionKey)
 	if err != nil {
@@ -95,6 +100,7 @@ func ParseSigned(s string, signatureAlgorithms []jose.SignatureAlgorithm, opts .
 	if err != nil {
 		return nil, err
 	}
+
 	headers := make([]jose.Header, len(sig.Signatures))
 	for i, signature := range sig.Signatures {
 		if isUnencoded(signature.Header.ExtraHeaders) {
@@ -149,6 +155,7 @@ func validateKeyEncryptionAlgorithm(algs []jose.KeyAlgorithm) error {
 				"invalid key encryption algorithm: %s", alg)
 		}
 	}
+
 	return nil
 }
 
@@ -162,10 +169,12 @@ func parseEncryptedCompact(
 	if err != nil {
 		return nil, err
 	}
+
 	enc, err := jose.ParseEncryptedCompact(s, keyAlgorithms, contentEncryption, opts...)
 	if err != nil {
 		return nil, err
 	}
+
 	return enc, nil
 }
 

@@ -23,7 +23,7 @@ func TestKeyUnwrapShort(t *testing.T) {
 	assert.EqualError(t, err, want)
 
 	input := []byte{}
-	_, err = KeyUnwrap(block0, []byte{})
+	_, err = KeyUnwrap(block0, input)
 	assert.EqualError(t, err, want)
 
 	for n := 0; n < 16; n++ {
@@ -36,7 +36,6 @@ func TestKeyUnwrapShort(t *testing.T) {
 	want = "go-jose/go-jose: key wrap input must be 8 byte blocks"
 	_, err = KeyUnwrap(block0, input)
 	assert.EqualError(t, err, want)
-
 }
 
 func TestAesKeyWrap(t *testing.T) {
@@ -84,7 +83,7 @@ func TestAesKeyWrap(t *testing.T) {
 func TestAesKeyWrapInvalid(t *testing.T) {
 	kek, _ := hex.DecodeString("000102030405060708090A0B0C0D0E0F")
 
-	// Invalid unwrap input (bit flipped)
+	// Invalid unwrap input (bit flipped).
 	input0, _ := hex.DecodeString("1EA68C1A8112B447AEF34BD8FB5A7B828D3E862371D2CFE5")
 
 	block, _ := aes.NewCipher(kek)
@@ -92,18 +91,17 @@ func TestAesKeyWrapInvalid(t *testing.T) {
 	_, err := KeyUnwrap(block, input0)
 	assert.Error(t, err, "key unwrap failed to detect invalid input")
 
-	// Invalid unwrap input (truncated)
+	// Invalid unwrap input (truncated).
 	input1, _ := hex.DecodeString("1EA68C1A8112B447AEF34BD8FB5A7B828D3E862371D2CF")
 
 	_, err = KeyUnwrap(block, input1)
 	assert.Error(t, err, "key unwrap failed to detect truncated input")
 
-	// Invalid wrap input (not multiple of 8)
+	// Invalid wrap input (not multiple of 8).
 	input2, _ := hex.DecodeString("0123456789ABCD")
 
 	_, err = KeyWrap(block, input2)
 	assert.Error(t, err, "key wrap accepted invalid input")
-
 }
 
 // RFC 3394 Section 2.
@@ -129,6 +127,7 @@ func BenchmarkAesKeyWrap(b *testing.B) {
 	block, _ := aes.NewCipher(kek)
 
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		if _, err := KeyWrap(block, key); err != nil {
 			b.Fatal(err)
@@ -143,6 +142,7 @@ func BenchmarkAesKeyUnwrap(b *testing.B) {
 	block, _ := aes.NewCipher(kek)
 
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		if _, err := KeyUnwrap(block, input); err != nil {
 			b.Fatal(err)

@@ -45,7 +45,7 @@ func containsWhitespace(data string) bool {
 	return strings.ContainsFunc(data, unicode.IsSpace)
 }
 
-// Perform compression based on algorithm
+// Perform compression based on algorithm.
 func compress(algorithm CompressionAlgorithm, input []byte) ([]byte, error) {
 	switch algorithm {
 	case DEFLATE:
@@ -55,7 +55,7 @@ func compress(algorithm CompressionAlgorithm, input []byte) ([]byte, error) {
 	}
 }
 
-// Perform decompression based on algorithm
+// Perform decompression based on algorithm.
 func decompress(algorithm CompressionAlgorithm, input []byte) ([]byte, error) {
 	switch algorithm {
 	case DEFLATE:
@@ -69,11 +69,12 @@ func decompress(algorithm CompressionAlgorithm, input []byte) ([]byte, error) {
 func deflate(input []byte) ([]byte, error) {
 	output := new(bytes.Buffer)
 
-	// Writing to byte buffer, err is always nil
+	// Writing to byte buffer, err is always nil.
 	writer, _ := flate.NewWriter(output, 1)
 	_, _ = io.Copy(writer, bytes.NewBuffer(input))
 
 	err := writer.Close()
+
 	return output.Bytes(), err
 }
 
@@ -90,15 +91,18 @@ func inflate(input []byte) ([]byte, error) {
 	maxDecompressedSize := max(250_000, 10*int64(len(input)))
 
 	limit := maxDecompressedSize + 1
+
 	n, err := io.CopyN(output, reader, limit)
 	if err != nil && err != io.EOF {
 		return nil, err
 	}
+
 	if n == limit {
 		return nil, fmt.Errorf("uncompressed data would be too large (>%d bytes)", maxDecompressedSize)
 	}
 
 	err = reader.Close()
+
 	return output.Bytes(), err
 }
 
@@ -113,6 +117,7 @@ func newBuffer(data []byte) *byteBuffer {
 	if data == nil {
 		return nil
 	}
+
 	return &byteBuffer{
 		data: data,
 	}
@@ -122,13 +127,16 @@ func newFixedSizeBuffer(data []byte, length int) *byteBuffer {
 	if len(data) > length {
 		panic("go-jose/go-jose: invalid call to newFixedSizeBuffer (len(data) > length)")
 	}
-	pad := make([]byte, length-len(data))
+
+	pad := make([]byte, length-len(data), length)
+
 	return newBuffer(append(pad, data...))
 }
 
 func newBufferFromInt(num uint64) *byteBuffer {
 	data := make([]byte, 8)
 	binary.BigEndian.PutUint64(data, num)
+
 	return newBuffer(bytes.TrimLeft(data, "\x00"))
 }
 
@@ -138,6 +146,7 @@ func (b *byteBuffer) MarshalJSON() ([]byte, error) {
 
 func (b *byteBuffer) UnmarshalJSON(data []byte) error {
 	var encoded string
+
 	err := json.Unmarshal(data, &encoded)
 	if err != nil {
 		return err
@@ -166,6 +175,7 @@ func (b *byteBuffer) bytes() []byte {
 	if b == nil {
 		return nil
 	}
+
 	return b.data
 }
 
@@ -209,6 +219,7 @@ func base64JoinWithDots(inputs ...[]byte) string {
 	}
 
 	out := make([]byte, totalCount)
+
 	startEncode := 0
 	for i, input := range inputs {
 		base64.RawURLEncoding.Encode(out[startEncode:], input)
