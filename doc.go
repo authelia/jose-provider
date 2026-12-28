@@ -107,8 +107,8 @@ These limits are enforced by default, and can be changed for each use with the
     verified chain, including the leaf and the root.
   - MaxSignatures is 32: the signatures in a JWS.
   - MaxRecipients is 32: the recipients of a JWE.
-  - MaxRSADecryptions is 32: the RSA operations to decrypt a JWE. One with an
-    8192-bit key counts as 8.
+  - MaxRSADecryptions is 32, or MaxRecipients if that is larger: the RSA
+    operations to decrypt a JWE. One with an 8192-bit key counts as 8.
 
 The options of [NewSigner], [NewEncrypter] and [ParseJSONWebKeySet] have a Limits
 field, and the other functions accept [WithLimits]. The limits a message is

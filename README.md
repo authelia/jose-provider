@@ -64,12 +64,17 @@ Verify it, and then check its claims. The algorithms which you accept are always
 
 ```go
 token, err := jwt.ParseSigned(raw, []jose.SignatureAlgorithm{jose.ES256})
+if err != nil {
+	return err
+}
 
 var claims jwt.Claims
 
-err = token.Claims(publicKey, &claims)
+if err = token.Claims(publicKey, &claims); err != nil {
+	return err
+}
 
-err = claims.Validate(jwt.Expected{
+return claims.Validate(jwt.Expected{
 	Issuer:      "https://auth.example.com",
 	AnyAudience: jwt.Audience{"https://app.example.com"},
 })
@@ -143,7 +148,7 @@ those implementations can read what this library makes is not tested.
 
 - Choose the algorithms you accept for each use, as few as possible. Never take them from the message.
 - `Claims` of a token verifies its signature, but not its claims. Call `Validate` as well, with the issuer and audience
-  you expect: a field of `Expected` which is empty is not checked.
+  you expect: a field of `Expected` which is empty is not checked, except that an empty `Time` is the current time.
 - `UnsafeClaimsWithoutVerification` and the headers of a message which is not yet verified have what the sender wrote.
 - Limit the size of untrusted input before you parse it, as this library does not. The size of RSA keys, and the number
   of certificates, signatures and recipients, have
