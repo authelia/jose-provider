@@ -7,6 +7,7 @@ package jose
 import (
 	"crypto/rsa"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"math/big"
 )
@@ -28,6 +29,9 @@ const (
 
 	// DefaultMaxRecipients is the default for [Limits.MaxRecipients].
 	DefaultMaxRecipients = 32
+
+	// DefaultMaxRSADecryptions is the default for [Limits.MaxRSADecryptions], unless [Limits.MaxRecipients] is larger.
+	DefaultMaxRSADecryptions = 32
 )
 
 // Limits bounds the keys, certificates and messages which are accepted. A field which is zero or negative has its default,
@@ -40,7 +44,8 @@ const (
 type Limits struct {
 	// MinRSAModulusBits and MaxRSAModulusBits are the smallest and largest RSA modulus sizes, in bits. They apply to public
 	// and private keys alike, however the key was obtained, and to the certificates of a chain. They do not apply to a key
-	// which only an [OpaqueVerifier], [OpaqueKeyEncrypter] or [OpaqueKeyDecrypter] can see.
+	// which only an [OpaqueVerifier], [OpaqueKeyEncrypter] or [OpaqueKeyDecrypter] can see, and the minimum does not apply
+	// to the certificates of a JWK, which are not used to decide whether its key is trusted.
 	//
 	// A minimum lower than the default permits keys which do not conform to RFC 7518. The crypto/rsa package separately
 	// refuses to use a key smaller than 1024 bits.
@@ -62,6 +67,14 @@ type Limits struct {
 
 	// MaxRecipients is the largest number of recipients of a JWE.
 	MaxRecipients int
+
+	// MaxRSADecryptions is the largest number of RSA private key operations which decrypting one JWE may take. Each
+	// recipient takes one for each candidate key, and the sender chooses how many recipients there are. An operation with a
+	// key larger than 4096 bits counts as several, in proportion to its cost: one with an 8192-bit key counts as 8.
+	//
+	// The default is [DefaultMaxRSADecryptions], or MaxRecipients if that is larger. Decrypting a message which would take
+	// more results in [ErrRSAWorkLimit].
+	MaxRSADecryptions int
 }
 
 func limitOrDefault(limit, value int) int {
@@ -92,6 +105,17 @@ func (l Limits) maxRecipients() int {
 	return limitOrDefault(l.MaxRecipients, DefaultMaxRecipients)
 }
 
+func (l Limits) maxRSADecryptions() int {
+	return limitOrDefault(l.MaxRSADecryptions, max(DefaultMaxRSADecryptions, l.maxRecipients()))
+}
+
+// withoutRSAMinimum returns limits which permit an RSA modulus of any size up to the maximum.
+func (l Limits) withoutRSAMinimum() Limits {
+	l.MinRSAModulusBits = 1
+
+	return l
+}
+
 // Option changes how a single call behaves.
 type Option func(*options)
 
@@ -119,14 +143,20 @@ func limitsFrom(opts []Option) Limits {
 var (
 	errRSAModulusTooSmall = fmt.Errorf("%w: %w: RSA modulus too small", ErrUnsupportedKeyType, ErrInvalidKeySize)
 	errRSAModulusTooLarge = fmt.Errorf("%w: %w: RSA modulus too large", ErrUnsupportedKeyType, ErrInvalidKeySize)
+
+	errInvalidRSAModulus = errors.New("go-jose/go-jose: invalid RSA key, n must be odd")
 )
 
+// checkRSAModulus returns an error if a modulus is not of a permitted size, or is even. The product of two odd primes is
+// always odd, and crypto/rsa refuses to use a key with any other modulus.
 func (l Limits) checkRSAModulus(n *big.Int) error {
 	switch bits := n.BitLen(); {
 	case bits < l.minRSAModulusBits():
 		return errRSAModulusTooSmall
 	case bits > l.maxRSAModulusBits():
 		return errRSAModulusTooLarge
+	case n.Bit(0) == 0:
+		return errInvalidRSAModulus
 	default:
 		return nil
 	}
@@ -157,10 +187,10 @@ func (l Limits) checkCertificateChainDepth(depth int) error {
 }
 
 // checkCertificates returns an error if a chain is too long, or if any certificate in it has an RSA key which is not of a
-// permitted size or has an exponent which a JWK could not have.
+// permitted size or is not valid in a JWK.
 //
-// crypto/x509 parses a certificate whatever the exponent is, and crypto/rsa only refuses one when the key is used, which
-// the key of a leaf is not when its chain is verified.
+// crypto/x509 parses a certificate whatever its modulus and exponent are, and crypto/rsa only refuses one when the key is
+// used, which the key of a leaf is not when its chain is verified.
 func (l Limits) checkCertificates(chain []*x509.Certificate) error {
 	if err := l.checkCertificateChainDepth(len(chain)); err != nil {
 		return err

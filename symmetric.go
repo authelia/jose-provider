@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 
 	josecipher "authelia.com/provider/jose/cipher"
 )
@@ -56,20 +57,71 @@ const (
 	maxP2CPerMessage = 2 * maxP2C
 )
 
-// pbes2Budget is the PBES2 iteration count one decryption may still spend.
-type pbes2Budget int
-
-func newPBES2Budget() *pbes2Budget {
-	budget := pbes2Budget(maxP2CPerMessage)
-
-	return &budget
+// decryptBudget is the work one decryption may still spend on operations which the sender can have repeated.
+type decryptBudget struct {
+	p2c    int
+	rsa    int64
+	limits Limits
 }
 
-func (b *pbes2Budget) spend(decrypter keyDecrypter, headers rawHeader) error {
-	if _, ok := decrypter.(*symmetricKeyCipher); !ok {
+func newDecryptBudget(limits Limits) *decryptBudget {
+	return &decryptBudget{p2c: maxP2CPerMessage, rsa: int64(limits.maxRSADecryptions()), limits: limits}
+}
+
+// spend accounts for the decrypter being used for the recipient, and returns an error if that would exceed the budget.
+func (b *decryptBudget) spend(decrypter keyDecrypter, headers rawHeader, recipient *recipientInfo) error {
+	switch decrypter := decrypter.(type) {
+	case *symmetricKeyCipher:
+		return b.spendPBES2(headers)
+	case *rsaDecrypterSigner:
+		return b.spendRSA(decrypter, headers, recipient)
+	default:
+		return nil
+	}
+}
+
+// rsaDecryptionBits is the largest modulus with which a decryption counts as one.
+const rsaDecryptionBits = 4096
+
+// spendRSA only counts a decryption which reaches the private key operation, so that a recipient which is refused before
+// that does not use up the budget of one which is not.
+func (b *decryptBudget) spendRSA(decrypter *rsaDecrypterSigner, headers rawHeader, recipient *recipientInfo) error {
+	if checkRSAPrivateKey(decrypter.privateKey, b.limits) != nil {
 		return nil
 	}
 
+	size := decrypter.privateKey.Size()
+
+	switch headers.getAlgorithm() {
+	case RSA1_5:
+		if len(recipient.encryptedKey) != size {
+			return nil
+		}
+	case RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512:
+		if len(recipient.encryptedKey) > size {
+			return nil
+		}
+	default:
+		return nil
+	}
+
+	cost := int64(1)
+
+	// The cost of the operation grows with the cube of the size.
+	if ratio := float64(decrypter.privateKey.N.BitLen()) / rsaDecryptionBits; ratio > 1 {
+		cost = int64(math.Ceil(ratio * ratio * ratio))
+	}
+
+	if cost > b.rsa {
+		return ErrRSAWorkLimit
+	}
+
+	b.rsa -= cost
+
+	return nil
+}
+
+func (b *decryptBudget) spendPBES2(headers rawHeader) error {
 	switch headers.getAlgorithm() {
 	case PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW:
 	default:
@@ -81,11 +133,11 @@ func (b *pbes2Budget) spend(decrypter keyDecrypter, headers rawHeader) error {
 		return nil
 	}
 
-	if pbes2Budget(p2c) > *b {
+	if p2c > b.p2c {
 		return ErrPBES2WorkLimit
 	}
 
-	*b -= pbes2Budget(p2c)
+	b.p2c -= p2c
 
 	return nil
 }

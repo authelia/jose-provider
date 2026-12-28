@@ -137,11 +137,12 @@ has its default.
 
 | Field                      | Default | Applies to                                                                |
 |:---------------------------|:-------:|:--------------------------------------------------------------------------|
-| `MinRSAModulusBits`        |   2048  | Bits in the modulus of any RSA public or private key, or certificate      |
+| `MinRSAModulusBits`        |   2048  | Bits in the modulus of any RSA key, or certificate of a verified chain    |
 | `MaxRSAModulusBits`        |   8192  | Bits in the modulus of any RSA public or private key, or certificate      |
 | `MaxCertificateChainDepth` |    10   | Certificates in an `x5c` value or verified chain, including leaf and root |
 | `MaxSignatures`            |    32   | Signatures in a JWS                                                       |
 | `MaxRecipients`            |    32   | Recipients of a JWE                                                       |
+| `MaxRSADecryptions`        |    32   | RSA operations to decrypt a JWE; one with an 8192-bit key counts as 8     |
 
 The options of `NewSigner`, `NewEncrypter` and `ParseJSONWebKeySet` have a `Limits` field, and the other functions accept
 `WithLimits`. The limits a message is parsed with also apply to verifying or decrypting it:

@@ -121,6 +121,11 @@ var (
 	// allowed. The sender chooses "p2c" for every recipient, and each recipient, and each candidate key for it,
 	// costs a derivation, so the total is bounded as well as the count of each recipient.
 	ErrPBES2WorkLimit = errors.New("go-jose/go-jose: PBES2 work limit exceeded")
+
+	// ErrRSAWorkLimit indicates decrypting a JWE would take more RSA private key operations than the
+	// MaxRSADecryptions field of Limits permits. The sender chooses how many recipients there are, and each one
+	// costs an operation for each candidate key.
+	ErrRSAWorkLimit = errors.New("go-jose/go-jose: RSA work limit exceeded")
 )
 
 // Key management algorithms

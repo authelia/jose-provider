@@ -775,7 +775,7 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 		errKey    error
 	)
 
-	budget := newPBES2Budget()
+	budget := newDecryptBudget(obj.limits)
 
 	// A JWK Set may hold several keys under one "kid", so each candidate is tried before the message is
 	// rejected. Which candidate failed is not reported: that would disclose how the set was searched.
@@ -791,7 +791,7 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 
 		usable = true
 
-		if err = budget.spend(decrypter, recipientHeaders); err != nil {
+		if err = budget.spend(decrypter, recipientHeaders, &recipient); err != nil {
 			return nil, err
 		}
 
@@ -846,6 +846,9 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 // If your application does not require PBES2, leave those algorithms out of calls to ParseEncrypted,
 // ParseEncryptedJSON and ParseEncryptedCompact. If it does, use Decrypt() rather than DecryptMulti(), as Decrypt()
 // only processes single-recipient messages.
+//
+// RSA private key operations are bounded in the same way, by the MaxRSADecryptions field of [Limits], and exceeding it is
+// reported as ErrRSAWorkLimit.
 func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byte, error) {
 	err := obj.checkNoCritical()
 	if err != nil {
@@ -905,7 +908,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 	// "kid" and "alg" are written into each recipient's own header, so the key is selected per recipient rather
 	// than once for the message: a multi-recipient JWE carries neither globally. A JWK Set may then hold several
 	// keys under one "kid", so each candidate is tried before the recipient is given up on.
-	budget := newPBES2Budget()
+	budget := newDecryptBudget(obj.limits)
 
 	for i := range obj.recipients {
 		recipient := obj.recipients[i]
@@ -936,7 +939,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 
 			usable = true
 
-			if err = budget.spend(decrypter, recipientHeaders); err != nil {
+			if err = budget.spend(decrypter, recipientHeaders, &recipient); err != nil {
 				return -1, Header{}, nil, err
 			}
 

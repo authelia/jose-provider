@@ -97,7 +97,8 @@ type JSONWebKey struct {
 	// them to be consistent with Use when both are present.
 	KeyOps []string
 
-	// X.509 certificate chain, parsed from `x5c` header.
+	// X.509 certificate chain, parsed from `x5c` header. Only the first certificate is checked against Key. The chain is
+	// not verified, and the certificates after the first may have RSA keys smaller than Limits permits.
 	Certificates []*x509.Certificate
 	// X.509 certificate URL, parsed from `x5u` header.
 	CertificatesURL *url.URL
@@ -176,7 +177,7 @@ func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 	}
 
 	if len(k.Certificates) > 0 {
-		if err = limits.checkCertificates(k.Certificates); err != nil {
+		if err = checkJWKCertificates(k.Certificates, limits); err != nil {
 			return nil, err
 		}
 
@@ -230,9 +231,10 @@ func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 // UnmarshalJSON reads a key from its JSON representation.
 //
 // An error matching [ErrUnsupportedKeyType] with [errors.Is] means the key may well be valid, but is not one this package
-// supports: its "kty", "crv" or AKP "alg" value is not recognized, or it or its "x5c" chain has an RSA modulus which [Limits]
-// does not permit, which also matches [ErrInvalidKeySize]. An unrecognized EC "crv" value also
-// matches [ErrUnsupportedEllipticCurve]. A malformed key of a supported type, or one without a "kty", matches none of them.
+// supports: its "kty", "crv" or AKP "alg" value is not recognized, or it has an RSA modulus of a size which [Limits] does not
+// permit or its "x5c" chain has one which is too large, which also matches [ErrInvalidKeySize]. An unrecognized EC "crv"
+// value also matches [ErrUnsupportedEllipticCurve]. A malformed key of a supported type, or one without a "kty", matches
+// none of them.
 //
 // Directly unmarshaling a JWK is not safe for untrusted input: a private key is validated when it is parsed, which
 // is expensive.
@@ -288,7 +290,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 		return fmt.Errorf("go-jose/go-jose: failed to unmarshal x5c field: %s", err)
 	}
 
-	if err = limits.checkCertificates(certs); err != nil {
+	if err = checkJWKCertificates(certs, limits); err != nil {
 		return fmt.Errorf("go-jose/go-jose: invalid x5c field: %w", err)
 	}
 
@@ -1281,6 +1283,15 @@ func (key rawJSONWebKey) rsaPrivateKey(limits Limits) (*rsa.PrivateKey, error) {
 
 func ed25519HalvesMatch(ed ed25519.PrivateKey) bool {
 	return bytes.Equal(ed25519.NewKeyFromSeed(ed.Seed())[32:], ed[32:])
+}
+
+// checkJWKCertificates applies the limits to the chain of a JWK, except for the minimum size of an RSA key.
+//
+// The certificates are not trusted for anything: the key is used as it is, and has to match the first certificate, so a
+// weak issuer has no bearing on whether it is safe to use. Refusing the chain would have a JWK Set skip a usable key. The
+// maximum is kept, as it bounds the work of an application which verifies the chain itself.
+func checkJWKCertificates(chain []*x509.Certificate, limits Limits) error {
+	return limits.withoutRSAMinimum().checkCertificates(chain)
 }
 
 func checkCertificateKey(key any, cert *x509.Certificate) error {

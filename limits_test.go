@@ -28,7 +28,7 @@ import (
 func TestDefaultLimits(t *testing.T) {
 	for name, limits := range map[string]Limits{
 		"Zero":     {},
-		"Negative": {-1, -1, -1, -1, -1},
+		"Negative": {-1, -1, -1, -1, -1, -1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, 2048, limits.minRSAModulusBits())
@@ -36,6 +36,7 @@ func TestDefaultLimits(t *testing.T) {
 			assert.Equal(t, 10, limits.maxCertificateChainDepth())
 			assert.Equal(t, 32, limits.maxSignatures())
 			assert.Equal(t, 32, limits.maxRecipients())
+			assert.Equal(t, 32, limits.maxRSADecryptions())
 		})
 	}
 }
@@ -161,6 +162,12 @@ func TestRSAModulusBounds(t *testing.T) {
 			assert.NoError(t, operation(exactRSA(bits)), "refused a key at both limits")
 
 			for limit, expected := range map[int]error{bits + 1: errRSAModulusTooSmall, bits - 1: errRSAModulusTooLarge} {
+				if name == "JWKCertificates" && expected == errRSAModulusTooSmall {
+					assert.NoError(t, operation(exactRSA(limit)), "the minimum does not apply to the certificates of a JWK")
+
+					continue
+				}
+
 				err := operation(exactRSA(limit))
 				assert.ErrorIs(t, err, expected)
 				assert.ErrorIs(t, err, ErrInvalidKeySize)
@@ -531,5 +538,152 @@ func TestCertificatesRSAExponent(t *testing.T) {
 			require.NoError(t, err)
 			check(new(JSONWebKey).UnmarshalJSON(encoded))
 		})
+	}
+}
+
+// A JWK is used for its own key, so an issuer which is too weak to verify a chain with must not make it unusable.
+func TestJWKAcceptsWeakIssuer(t *testing.T) {
+	weak := smallRSAKey(t)
+	keys := []crypto.Signer{weak, rsaTestKey}
+	chain, _ := createTestChain(t, 2, func() crypto.Signer {
+		key := keys[0]
+		keys = keys[1:]
+
+		return key
+	})
+
+	raw, err := json.Marshal(JSONWebKey{Key: &rsaTestKey.PublicKey, KeyID: "key", Certificates: chain})
+	require.NoError(t, err)
+
+	set, err := ParseJSONWebKeySet([]byte(`{"keys":[`+string(raw)+`]}`), nil)
+	require.NoError(t, err)
+	require.Len(t, set.Keys, 1)
+	assert.Len(t, set.Keys[0].Certificates, 2)
+
+	// The chain is trusted here, so the minimum applies.
+	opts := x509.VerifyOptions{Roots: x509.NewCertPool()}
+	opts.Roots.AddCert(chain[1])
+	_, err = Header{certificates: chain[:1]}.Certificates(opts)
+	assert.ErrorIs(t, err, errRSAModulusTooSmall)
+
+	// The key of the JWK itself is still subject to it.
+	_, err = json.Marshal(JSONWebKey{Key: &weak.PublicKey, Certificates: chain[1:]})
+	assert.ErrorIs(t, err, errRSAModulusTooSmall)
+}
+
+func TestRSARejectsEvenModulus(t *testing.T) {
+	even := &rsa.PublicKey{N: new(big.Int).Sub(rsaTestKey.N, big.NewInt(1)), E: 65537}
+	jwk := JSONWebKey{Key: even}
+
+	raw := []byte(`{"kty":"RSA","e":"AQAB","n":"` + newBuffer(even.N.Bytes()).base64() + `"}`)
+	err := new(JSONWebKey).UnmarshalJSON(raw)
+	assert.ErrorIs(t, err, errInvalidRSAModulus)
+	assert.NotErrorIs(t, err, ErrUnsupportedKeyType, "the key is malformed rather than unsupported")
+
+	_, err = jwk.MarshalJSON()
+	assert.ErrorIs(t, err, errInvalidRSAModulus)
+	_, err = jwk.Thumbprint(crypto.SHA256)
+	assert.ErrorIs(t, err, errInvalidRSAModulus)
+	assert.False(t, jwk.Valid())
+
+	_, err = NewEncrypter(A128GCM, Recipient{Algorithm: RSA_OAEP, Key: even}, nil)
+	assert.ErrorIs(t, err, errInvalidRSAModulus)
+	assert.ErrorIs(t, checkOpaquePublicKey(&jwk, RS256, Limits{}), errInvalidRSAModulus)
+}
+
+func TestRSADecryptBudget(t *testing.T) {
+	// Only the size of the key matters, so there is no need for one which works.
+	decrypter := func(bits int) *rsaDecrypterSigner {
+		n := new(big.Int).Lsh(big.NewInt(1), uint(bits-1))
+
+		return &rsaDecrypterSigner{privateKey: &rsa.PrivateKey{PublicKey: rsa.PublicKey{N: n.SetBit(n, 0, 1), E: 65537}}}
+	}
+
+	testCases := []struct {
+		name     string
+		bits     int
+		limits   Limits
+		expected int
+	}{
+		{"ShouldAllowEveryRecipientAt2048", 2048, Limits{}, 32},
+		{"ShouldAllowEveryRecipientAt4096", 4096, Limits{}, 32},
+		{"ShouldCountMoreAbove4096", 4097, Limits{}, 16},
+		{"ShouldCountEightAt8192", 8192, Limits{}, 4},
+		{"ShouldFollowMaxRecipients", 2048, Limits{MaxRecipients: 40}, 40},
+		{"ShouldNotFollowLowerMaxRecipients", 2048, Limits{MaxRecipients: 1}, 32},
+		{"ShouldUseLimit", 8192, Limits{MaxRSADecryptions: 80}, 10},
+		{"ShouldUseLowerLimit", 2048, Limits{MaxRSADecryptions: 1}, 1},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			key := decrypter(tc.bits)
+			size := key.privateKey.Size()
+
+			for _, alg := range []KeyAlgorithm{RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512} {
+				budget := newDecryptBudget(tc.limits)
+
+				headers := rawHeader{}
+				require.NoError(t, headers.set(headerAlgorithm, alg))
+				other := rawHeader{}
+				require.NoError(t, other.set(headerAlgorithm, A128KW))
+
+				for range tc.expected {
+					// None of these reach the private key operation, so none of them count.
+					require.NoError(t, budget.spend(key, other, &recipientInfo{encryptedKey: make([]byte, size)}))
+					require.NoError(t, budget.spend(key, headers, &recipientInfo{encryptedKey: make([]byte, size+1)}))
+					require.NoError(t, budget.spend(decrypter(1024), headers, &recipientInfo{encryptedKey: make([]byte, 128)}))
+
+					require.NoError(t, budget.spend(key, headers, &recipientInfo{encryptedKey: make([]byte, size)}))
+				}
+
+				assert.ErrorIs(t, budget.spend(key, headers, &recipientInfo{encryptedKey: make([]byte, size)}), ErrRSAWorkLimit)
+			}
+		})
+	}
+}
+
+func TestDecryptRespectsMaxRSADecryptions(t *testing.T) {
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	algs, encs := []KeyAlgorithm{RSA_OAEP}, []ContentEncryption{A128GCM}
+
+	recipients := make([]Recipient, 32)
+	for i := range recipients {
+		recipients[i] = Recipient{Algorithm: RSA_OAEP, Key: &other.PublicKey}
+	}
+
+	recipients[31].Key = &rsaTestKey.PublicKey
+
+	encrypter, err := NewMultiEncrypter(A128GCM, recipients, nil)
+	require.NoError(t, err)
+	encrypted, err := encrypter.Encrypt([]byte("payload"))
+	require.NoError(t, err)
+
+	parsed, err := ParseEncryptedJSON(encrypted.FullSerialize(), algs, encs)
+	require.NoError(t, err)
+	index, _, _, err := parsed.DecryptMulti(rsaTestKey)
+	require.NoError(t, err, "the last recipient of the most there can be is still reached")
+	assert.Equal(t, 31, index)
+
+	parsed, err = ParseEncryptedJSON(encrypted.FullSerialize(), algs, encs, WithLimits(Limits{MaxRSADecryptions: 31}))
+	require.NoError(t, err)
+	_, _, _, err = parsed.DecryptMulti(rsaTestKey)
+	assert.ErrorIs(t, err, ErrRSAWorkLimit)
+
+	// A JWK Set can have several candidates for a single recipient.
+	single, err := NewEncrypter(A128GCM, Recipient{Algorithm: RSA_OAEP, Key: &rsaTestKey.PublicKey, KeyID: "key"}, nil)
+	require.NoError(t, err)
+	encrypted, err = single.Encrypt([]byte("payload"))
+	require.NoError(t, err)
+
+	set := NewJSONWebKeySet(JSONWebKey{Key: other, KeyID: "key"}, JSONWebKey{Key: rsaTestKey, KeyID: "key"})
+
+	for limit, expected := range map[int]error{1: ErrRSAWorkLimit, 2: nil} {
+		parsed, err = ParseEncryptedJSON(encrypted.FullSerialize(), algs, encs, WithLimits(Limits{MaxRSADecryptions: limit}))
+		require.NoError(t, err)
+		_, err = parsed.Decrypt(set)
+		assert.ErrorIs(t, err, expected)
 	}
 }
