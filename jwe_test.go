@@ -1422,8 +1422,6 @@ func TestFullSerializeNoRecipients(t *testing.T) {
 }
 
 func TestParseEncryptedMaxRecipients(t *testing.T) {
-	defer func(old int) { MaxRecipients = old }(MaxRecipients)
-
 	// makeJWE creates a JWE with n recipients.
 	makeJWE := func(n int) string {
 		recipients := strings.TrimSuffix(strings.Repeat("{},", n), ",")
@@ -1434,7 +1432,7 @@ func TestParseEncryptedMaxRecipients(t *testing.T) {
 	testCases := []struct {
 		name       string
 		recipients int
-		limit      int // override for MaxRecipients, 0 for default
+		limit      int // Limits.MaxRecipients
 		wantErr    bool
 	}{
 		{name: "at limit", recipients: 32},
@@ -1446,43 +1444,13 @@ func TestParseEncryptedMaxRecipients(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			MaxRecipients = 32
-			if tc.limit != 0 {
-				MaxRecipients = tc.limit
-			}
-			obj, err := ParseEncrypted(makeJWE(tc.recipients), []KeyAlgorithm{RSA_OAEP}, []ContentEncryption{A128GCM})
+			obj, err := ParseEncrypted(makeJWE(tc.recipients), []KeyAlgorithm{RSA_OAEP}, []ContentEncryption{A128GCM}, WithLimits(Limits{MaxRecipients: tc.limit}))
 			if tc.wantErr {
 				require.ErrorContains(t, err, "too many recipients", "expected too many recipients error")
 				return
 			}
 			require.NoError(t, err, "unexpected error")
 			assert.Len(t, obj.recipients, tc.recipients)
-		})
-	}
-}
-
-func TestParseEncryptedMaxRecipientsCountsSingleRecipient(t *testing.T) {
-	defer func(old int) { MaxRecipients = old }(MaxRecipients)
-
-	flattened := `{"unprotected":{"alg":"dir","enc":"A128GCM"},"iv":"AAAAAAAAAAAAAAAA","ciphertext":"AA","tag":"AAAAAAAAAAAAAAAAAAAAAA"}`
-	compact := newBuffer([]byte(`{"alg":"dir","enc":"A128GCM"}`)).base64() + "..AAAAAAAAAAAAAAAA.AA.AAAAAAAAAAAAAAAAAAAAAA"
-
-	for name, parse := range map[string]func() (*JSONWebEncryption, error){
-		"flattened": func() (*JSONWebEncryption, error) {
-			return ParseEncryptedJSON(flattened, []KeyAlgorithm{DIRECT}, []ContentEncryption{A128GCM})
-		},
-		"compact": func() (*JSONWebEncryption, error) {
-			return ParseEncryptedCompact(compact, []KeyAlgorithm{DIRECT}, []ContentEncryption{A128GCM})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			MaxRecipients = 0
-			_, err := parse()
-			assert.ErrorContains(t, err, "too many recipients", "expected too many recipients error")
-
-			MaxRecipients = 1
-			_, err = parse()
-			assert.NoError(t, err, "unexpected error")
 		})
 	}
 }

@@ -19,8 +19,8 @@ import (
 // transparently to the user of this interface.
 type OpaqueSigner interface {
 	// Public returns the public key of the current signing key. A key which
-	// verification would refuse, such as an RSA key smaller than 2048 bits or
-	// an ECDSA key on a curve other than the one the algorithm requires, is
+	// verification would refuse, such as an RSA key of a size
+	// which the Limits of the SignerOptions do not permit, or an ECDSA key on a curve other than the one the algorithm requires, is
 	// refused when the signer is created and each time it signs.
 	Public() *JSONWebKey
 	// Algs returns a list of supported signing algorithms.
@@ -32,9 +32,10 @@ type OpaqueSigner interface {
 
 type opaqueSigner struct {
 	signer OpaqueSigner
+	limits Limits
 }
 
-func newOpaqueSigner(alg SignatureAlgorithm, signer OpaqueSigner) (recipientSigInfo, error) {
+func newOpaqueSigner(alg SignatureAlgorithm, signer OpaqueSigner, limits Limits) (recipientSigInfo, error) {
 	var algSupported bool
 	for _, salg := range signer.Algs() {
 		if alg == salg {
@@ -51,7 +52,7 @@ func newOpaqueSigner(alg SignatureAlgorithm, signer OpaqueSigner) (recipientSigI
 		return recipientSigInfo{}, ErrNotPublic
 	}
 
-	if err := checkOpaquePublicKey(pk, alg); err != nil {
+	if err := checkOpaquePublicKey(pk, alg, limits); err != nil {
 		return recipientSigInfo{}, err
 	}
 
@@ -60,11 +61,12 @@ func newOpaqueSigner(alg SignatureAlgorithm, signer OpaqueSigner) (recipientSigI
 		publicKey: signer.Public,
 		signer: &opaqueSigner{
 			signer: signer,
+			limits: limits,
 		},
 	}, nil
 }
 
-func checkOpaquePublicKey(pk *JSONWebKey, alg SignatureAlgorithm) error {
+func checkOpaquePublicKey(pk *JSONWebKey, alg SignatureAlgorithm, limits Limits) error {
 	if pk == nil {
 		return nil
 	}
@@ -77,7 +79,7 @@ func checkOpaquePublicKey(pk *JSONWebKey, alg SignatureAlgorithm) error {
 			return ErrUnsupportedAlgorithm
 		}
 
-		return checkRSAPublicKey(key)
+		return checkRSAPublicKey(key, limits)
 	case *ecdsa.PublicKey:
 		curve, _, ok := ecdsaAlgCurve(alg)
 		if !ok || key == nil {
@@ -102,7 +104,7 @@ func checkOpaquePublicKey(pk *JSONWebKey, alg SignatureAlgorithm) error {
 }
 
 func (o *opaqueSigner) signPayload(payload []byte, alg SignatureAlgorithm) (Signature, error) {
-	if err := checkOpaquePublicKey(o.signer.Public(), alg); err != nil {
+	if err := checkOpaquePublicKey(o.signer.Public(), alg, o.limits); err != nil {
 		return Signature{}, err
 	}
 
@@ -181,6 +183,7 @@ type OpaqueKeyDecrypter interface {
 
 type opaqueKeyDecrypter struct {
 	decrypter OpaqueKeyDecrypter
+	limits    Limits
 }
 
 func (okd *opaqueKeyDecrypter) decryptKey(headers rawHeader, recipient *recipientInfo, generator keyGenerator) ([]byte, error) {
@@ -188,7 +191,7 @@ func (okd *opaqueKeyDecrypter) decryptKey(headers rawHeader, recipient *recipien
 	mergedHeaders.merge(&headers)
 	mergedHeaders.merge(recipient.header)
 
-	header, err := mergedHeaders.sanitized()
+	header, err := mergedHeaders.sanitized(okd.limits)
 	if err != nil {
 		return nil, err
 	}

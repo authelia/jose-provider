@@ -102,9 +102,6 @@ func TestMergeHeaders(t *testing.T) {
 }
 
 func TestCertificatesOversizedRSA(t *testing.T) {
-	defer func(old int) { MaxRSAModulusBits = old }(MaxRSAModulusBits)
-	MaxRSAModulusBits = 4096
-
 	createCert := func(subject string, isCA bool, pub *rsa.PublicKey, parent *x509.Certificate, skid []byte) *x509.Certificate {
 		template := &x509.Certificate{
 			SerialNumber:          big.NewInt(1),
@@ -126,7 +123,7 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 	}
 
 	// The oversized key needs no private key: it is never used to sign.
-	n := new(big.Int).Lsh(big.NewInt(1), uint(MaxRSAModulusBits))
+	n := new(big.Int).Lsh(big.NewInt(1), uint(DefaultMaxRSAModulusBits))
 	oversizedKey := &rsa.PublicKey{N: n.SetBit(n, 0, 1), E: 65537}
 
 	root := createCert("root", true, &rsaTestKey.PublicKey, nil, nil)
@@ -155,7 +152,7 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 	testCases := []struct {
 		name    string
 		chain   []*x509.Certificate
-		limit   int // override for MaxRSAModulusBits, 0 for default
+		limit   int // Limits.MaxRSAModulusBits
 		wantErr string
 	}{
 		{
@@ -178,8 +175,8 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 			wantErr: "modulus too large",
 		},
 		{
-			// The MaxRSAModulusBits knob: raised above the key size, the same
-			// chain is accepted.
+			// With the limit raised above the key size for this message, the
+			// same chain is accepted.
 			name:  "oversized leaf allowed when limit raised",
 			chain: []*x509.Certificate{oversizedLeaf},
 			limit: oversizedKey.N.BitLen(),
@@ -188,8 +185,6 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			MaxRSAModulusBits = 4096
-
 			var x5c []string
 			for _, cert := range tc.chain {
 				x5c = append(x5c, base64.StdEncoding.EncodeToString(cert.Raw))
@@ -200,14 +195,11 @@ func TestCertificatesOversizedRSA(t *testing.T) {
 			require.NoError(t, err, "NewSigner() error = %v, want nil", err)
 			signed, err := signer.Sign([]byte("payload"))
 			require.NoError(t, err, "Sign() error = %v, want nil", err)
-			parsed, err := ParseSigned(signed.FullSerialize(), []SignatureAlgorithm{RS256})
+			parsed, err := ParseSigned(signed.FullSerialize(), []SignatureAlgorithm{RS256}, WithLimits(Limits{MaxRSAModulusBits: tc.limit}))
 			require.NoError(t, err, "ParseSigned() error = %v, want nil", err)
 
 			opts := x509.VerifyOptions{Roots: x509.NewCertPool()}
 			opts.Roots.AddCert(root)
-			if tc.limit != 0 {
-				MaxRSAModulusBits = tc.limit
-			}
 
 			_, err = parsed.Signatures[0].Protected.Certificates(opts)
 			switch {

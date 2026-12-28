@@ -7,7 +7,6 @@ package jose
 
 import (
 	"crypto/elliptic"
-	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
@@ -49,7 +48,8 @@ var (
 	//
 	// It also occurs when parsing a JWK which may be valid but which this
 	// package does not support: one with an unrecognized "kty", "crv" or AKP
-	// "alg" value, or an RSA modulus larger than MaxRSAModulusBits. A malformed
+	// "alg" value, or an RSA modulus of a size which Limits does not
+	// permit. Using such an RSA key is also reported this way. A malformed
 	// key of a supported type does not match it, so it can be used to decide
 	// which keys to skip, as RFC 7517 Section 5 recommends for a JWK Set. The
 	// error may be wrapped, so it should be matched with errors.Is.
@@ -58,6 +58,9 @@ var (
 	// ErrInvalidKeySize indicates that the given key is not the correct size
 	// for the selected algorithm. This can occur, for example, when trying to
 	// encrypt with AES-256 but passing only a 128-bit key as input.
+	//
+	// It also occurs for an RSA key with a modulus of a size which Limits
+	// does not permit, for which the error is always wrapped.
 	ErrInvalidKeySize = errors.New("go-jose/go-jose: invalid key size for algorithm")
 
 	// ErrNotSupported serialization of object is not supported. This occurs when
@@ -118,6 +121,11 @@ var (
 	// allowed. The sender chooses "p2c" for every recipient, and each recipient, and each candidate key for it,
 	// costs a derivation, so the total is bounded as well as the count of each recipient.
 	ErrPBES2WorkLimit = errors.New("go-jose/go-jose: PBES2 work limit exceeded")
+
+	// ErrRSAWorkLimit indicates decrypting a JWE would take more RSA private key operations than the
+	// MaxRSADecryptions field of Limits permits. The sender chooses how many recipients there are, and each one
+	// costs an operation for each candidate key.
+	ErrRSAWorkLimit = errors.New("go-jose/go-jose: RSA work limit exceeded")
 )
 
 // Key management algorithms
@@ -290,6 +298,9 @@ type Header struct {
 	// Unverified certificate chain parsed from x5c header.
 	certificates []*x509.Certificate
 
+	// The limits the message was parsed or created with.
+	limits Limits
+
 	// At parse time, each header parameter with a name other than "kid",
 	// "jwk", "alg", "nonce", or "x5c"  will have its value passed to
 	// [json.Unmarshal] to unmarshal it into an interface value.
@@ -302,18 +313,22 @@ type Header struct {
 
 // Certificates verifies & returns the certificate chain present
 // in the x5c header field of a message, if one was present. Returns
-// an error if there was no x5c header present, any certificate in the
-// chain has an RSA key larger than [MaxRSAModulusBits], or the chain could
+// an error if there was no x5c header present, the chain is outside of
+// the [Limits] the message was parsed with, any certificate in it has an
+// RSA key with an invalid exponent, or the chain could
 // not be validated with the given verify options.
+//
+// The same limits apply to the verified chains, which can have certificates
+// from opts that the message did not. A chain which they refuse is not
+// returned, and it is an error if no other chain was found.
 func (h Header) Certificates(opts x509.VerifyOptions) ([][]*x509.Certificate, error) {
 	if len(h.certificates) == 0 {
 		return nil, ErrMissingX5cHeader
 	}
 
-	for _, cert := range h.certificates {
-		if pub, ok := cert.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() > MaxRSAModulusBits {
-			return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key in x5c certificate, modulus too large")
-		}
+	// This has to come before Verify, which does the work an oversized key would make expensive.
+	if err := h.limits.checkCertificates(h.certificates); err != nil {
+		return nil, err
 	}
 
 	leaf := h.certificates[0]
@@ -324,7 +339,31 @@ func (h Header) Certificates(opts x509.VerifyOptions) ([][]*x509.Certificate, er
 		}
 	}
 
-	return leaf.Verify(opts)
+	chains, err := leaf.Verify(opts)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		permitted [][]*x509.Certificate
+		limitErr  error
+	)
+
+	for _, chain := range chains {
+		if err = h.limits.checkCertificates(chain); err != nil {
+			limitErr = err
+
+			continue
+		}
+
+		permitted = append(permitted, chain)
+	}
+
+	if len(permitted) == 0 {
+		return nil, limitErr
+	}
+
+	return permitted, nil
 }
 
 func (parsed rawHeader) set(k HeaderKey, v any) error {
@@ -399,7 +438,7 @@ func (parsed rawHeader) getEPK() (*JSONWebKey, error) {
 	// RFC 7518 Section 4.6.1.1: the "epk" header is the ephemeral public key
 	// of the originator. Reject private key material before parsing it.
 	epk := new(JSONWebKey)
-	if err := epk.unmarshalJSON(*v, false); err != nil {
+	if err := epk.unmarshalJSON(*v, false, Limits{}); err != nil {
 		return nil, err
 	}
 	return epk, nil
@@ -497,7 +536,7 @@ func checkExtraHeaders(extra map[HeaderKey]any, reserved ...HeaderKey) error {
 	return nil
 }
 
-func (parsed rawHeader) checkParses() error {
+func (parsed rawHeader) checkParses(limits Limits) error {
 	raw, err := json.Marshal(parsed)
 	if err != nil {
 		return err
@@ -509,7 +548,7 @@ func (parsed rawHeader) checkParses() error {
 		return fmt.Errorf("go-jose/go-jose: invalid protected header: %w", err)
 	}
 
-	if _, err = header.sanitized(); err != nil {
+	if _, err = header.sanitized(limits); err != nil {
 		return fmt.Errorf("go-jose/go-jose: invalid protected header: %w", err)
 	}
 
@@ -578,7 +617,9 @@ func (parsed rawHeader) getB64() (bool, error) {
 }
 
 // sanitized produces a cleaned-up header object from the raw JSON.
-func (parsed rawHeader) sanitized() (h Header, err error) {
+func (parsed rawHeader) sanitized(limits Limits) (h Header, err error) {
+	h.limits = limits
+
 	for k, v := range parsed {
 		if v == nil {
 			continue
@@ -590,7 +631,7 @@ func (parsed rawHeader) sanitized() (h Header, err error) {
 			// sign the JWS or encrypt the JWE. Reject private key material
 			// before parsing it.
 			jwk := new(JSONWebKey)
-			err = jwk.unmarshalJSON(*v, false)
+			err = jwk.unmarshalJSON(*v, false, limits)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal JWK: %w", err)
 				return
@@ -627,7 +668,7 @@ func (parsed rawHeader) sanitized() (h Header, err error) {
 				err = fmt.Errorf("failed to unmarshal x5c header: %v: %#v", err, string(*v))
 				return
 			}
-			h.certificates, err = parseCertificateChain(c)
+			h.certificates, err = parseCertificateChain(c, limits)
 			if err != nil {
 				err = fmt.Errorf("failed to unmarshal x5c header: %v: %#v", err, string(*v))
 				return
@@ -648,15 +689,25 @@ func (parsed rawHeader) sanitized() (h Header, err error) {
 	return
 }
 
-// maxCertificateChain bounds an "x5c" chain. Neither RFC 7515 Section 4.1.6 nor RFC 5280 gives a limit, so this
-// is a defensive one rather than a conformance rule: the chain is decoded and X.509-parsed while the message is
-// being unmarshalled, before any signature has been checked, and that work should not scale with what an
-// unauthenticated sender chose to write. Ten is well above any chain a real PKI issues.
-const maxCertificateChain = 10
+// marshalHeaderValue serializes the value of a header parameter. A JWK is subject to the given limits, where json.Marshal
+// would have it subject to the defaults.
+func marshalHeaderValue(v any, limits Limits) (json.RawMessage, error) {
+	switch key := v.(type) {
+	case JSONWebKey:
+		return key.marshalJSON(limits)
+	case *JSONWebKey:
+		if key != nil {
+			return key.marshalJSON(limits)
+		}
+	}
 
-func parseCertificateChain(chain []string) ([]*x509.Certificate, error) {
-	if len(chain) > maxCertificateChain {
-		return nil, fmt.Errorf("go-jose/go-jose: too many certificates in chain, got %d and the limit is %d", len(chain), maxCertificateChain)
+	return json.Marshal(v)
+}
+
+func parseCertificateChain(chain []string, limits Limits) ([]*x509.Certificate, error) {
+	// This has to come before the certificates are parsed, as that is the work it bounds.
+	if err := limits.checkCertificateChainDepth(len(chain)); err != nil {
+		return nil, err
 	}
 
 	out := make([]*x509.Certificate, len(chain))

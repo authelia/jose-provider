@@ -2541,31 +2541,16 @@ func TestJWENilDecryptionKey(t *testing.T) {
 }
 
 func TestNewMultiEncrypterRespectsMaxRecipients(t *testing.T) {
-	defer func(old int) { MaxRecipients = old }(MaxRecipients)
-
-	MaxRecipients = 1
-
 	rcpts := []Recipient{
 		{Algorithm: A128KW, Key: make([]byte, 16)},
 		{Algorithm: A128KW, Key: make([]byte, 16)},
 	}
 
-	_, err := NewMultiEncrypter(A128GCM, rcpts, nil)
+	_, err := NewMultiEncrypter(A128GCM, rcpts, &EncrypterOptions{Limits: Limits{MaxRecipients: 1}})
 	assert.ErrorContains(t, err, "too many recipients", "expected too many recipients error")
 
-	MaxRecipients = 2
-
-	_, err = NewMultiEncrypter(A128GCM, rcpts, nil)
+	_, err = NewMultiEncrypter(A128GCM, rcpts, &EncrypterOptions{Limits: Limits{MaxRecipients: 2}})
 	assert.NoError(t, err, "unexpected error")
-}
-
-func TestNewEncrypterRespectsMaxRecipients(t *testing.T) {
-	defer func(old int) { MaxRecipients = old }(MaxRecipients)
-
-	MaxRecipients = 0
-
-	_, err := NewEncrypter(A128GCM, Recipient{Algorithm: DIRECT, Key: make([]byte, 16)}, nil)
-	assert.ErrorContains(t, err, "too many recipients", "expected too many recipients error")
 }
 
 func TestNewEncrypterRejectsNilJSONWebKey(t *testing.T) {

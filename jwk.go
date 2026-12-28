@@ -97,7 +97,8 @@ type JSONWebKey struct {
 	// them to be consistent with Use when both are present.
 	KeyOps []string
 
-	// X.509 certificate chain, parsed from `x5c` header.
+	// X.509 certificate chain, parsed from `x5c` header. Only the first certificate is checked against Key. The chain is
+	// not verified, and the certificates after the first may have RSA keys smaller than Limits permits.
 	Certificates []*x509.Certificate
 	// X.509 certificate URL, parsed from `x5u` header.
 	CertificatesURL *url.URL
@@ -107,8 +108,18 @@ type JSONWebKey struct {
 	CertificateThumbprintSHA256 []byte
 }
 
-// MarshalJSON serializes the given key to its JSON representation.
+// MarshalJSON serializes the given key to its JSON representation. The default [Limits] apply, and [MarshalJSONWebKey]
+// accepts others.
 func (k JSONWebKey) MarshalJSON() ([]byte, error) {
+	return k.marshalJSON(Limits{})
+}
+
+// MarshalJSONWebKey serializes the given key as [JSONWebKey.MarshalJSON] does, but accepts options such as [WithLimits].
+func MarshalJSONWebKey(key JSONWebKey, opts ...Option) ([]byte, error) {
+	return key.marshalJSON(limitsFrom(opts))
+}
+
+func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 	var raw *rawJSONWebKey
 	var err error
 
@@ -120,7 +131,7 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 	case *ecdh.PublicKey:
 		raw, err = fromX25519PublicKey(key)
 	case *rsa.PublicKey:
-		raw, err = fromRsaPublicKey(key)
+		raw, err = fromRsaPublicKey(key, limits)
 	case ed25519.PrivateKey:
 		raw, err = fromEdPrivateKey(key)
 	case *ecdsa.PrivateKey:
@@ -128,7 +139,7 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 	case *ecdh.PrivateKey:
 		raw, err = fromX25519PrivateKey(key)
 	case *rsa.PrivateKey:
-		raw, err = fromRsaPrivateKey(key)
+		raw, err = fromRsaPrivateKey(key, limits)
 	case []byte:
 		raw, err = fromSymmetricKey(key)
 	default:
@@ -166,6 +177,10 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 	}
 
 	if len(k.Certificates) > 0 {
+		if err = checkJWKCertificates(k.Certificates, limits); err != nil {
+			return nil, err
+		}
+
 		if err = checkCertificateKey(k.Key, k.Certificates[0]); err != nil {
 			return nil, err
 		}
@@ -216,14 +231,29 @@ func (k JSONWebKey) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON reads a key from its JSON representation.
 //
 // An error matching [ErrUnsupportedKeyType] with [errors.Is] means the key may well be valid, but is not one this package
-// supports: its "kty", "crv" or AKP "alg" value is not recognized, or its RSA modulus is larger than [MaxRSAModulusBits].
-// An unrecognized EC "crv" value also matches [ErrUnsupportedEllipticCurve]. A malformed key of a supported type, or one
-// without a "kty", matches neither.
+// supports: its "kty", "crv" or AKP "alg" value is not recognized, or it has an RSA modulus of a size which [Limits] does not
+// permit or its "x5c" chain has one which is too large, which also matches [ErrInvalidKeySize]. An unrecognized EC "crv"
+// value also matches [ErrUnsupportedEllipticCurve]. A malformed key of a supported type, or one without a "kty", matches
+// none of them.
 //
 // Directly unmarshaling a JWK is not safe for untrusted input: a private key is validated when it is parsed, which
 // is expensive.
+//
+// The default [Limits] apply, and [UnmarshalJSONWebKey] accepts others.
 func (k *JSONWebKey) UnmarshalJSON(data []byte) error {
-	return k.unmarshalJSON(data, true)
+	return k.unmarshalJSON(data, true, Limits{})
+}
+
+// UnmarshalJSONWebKey reads a key as [JSONWebKey.UnmarshalJSON] does, but accepts options such as [WithLimits]. Like that
+// method it accepts private keys and is not safe for untrusted input, for which [ParseJSONWebKeySet] can be used.
+func UnmarshalJSONWebKey(data []byte, opts ...Option) (*JSONWebKey, error) {
+	key := new(JSONWebKey)
+
+	if err := key.unmarshalJSON(data, true, limitsFrom(opts)); err != nil {
+		return nil, err
+	}
+
+	return key, nil
 }
 
 // errPrivateKey is returned when a JWK which must be public has private or symmetric key material.
@@ -234,7 +264,7 @@ var errPrivateKey = errors.New("go-jose/go-jose: JWK contains private parameters
 // If allowPrivate is false, a JWK with private key material is rejected with errPrivateKey before any of it is parsed,
 // which makes the function safe for use against untrusted input. A key of an unsupported type or curve is reported as
 // unsupported whether or not it appears to have private key material.
-func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
+func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits) (err error) {
 	var raw rawJSONWebKey
 	err = json.Unmarshal(data, &raw)
 	if err != nil {
@@ -255,9 +285,13 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 		return err
 	}
 
-	certs, err := parseCertificateChain(raw.X5c)
+	certs, err := parseCertificateChain(raw.X5c, limits)
 	if err != nil {
 		return fmt.Errorf("go-jose/go-jose: failed to unmarshal x5c field: %s", err)
+	}
+
+	if err = checkJWKCertificates(certs, limits); err != nil {
+		return fmt.Errorf("go-jose/go-jose: invalid x5c field: %w", err)
 	}
 
 	var key any
@@ -291,13 +325,13 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool) (err error) {
 		}
 	case "RSA":
 		if raw.D != nil {
-			key, err = raw.rsaPrivateKey()
+			key, err = raw.rsaPrivateKey(limits)
 			if err != nil {
 				return err
 			}
 			keyPub = key.(*rsa.PrivateKey).Public()
 		} else {
-			key, err = raw.rsaPublicKey()
+			key, err = raw.rsaPublicKey(limits)
 			if err != nil {
 				return err
 			}
@@ -555,9 +589,12 @@ func (s *JSONWebKeySet) UnmarshalJSON(data []byte) (err error) {
 	return nil
 }
 
-// JSONWebKeySetOptions changes how [ParseJSONWebKeySet] behaves. There are no options yet, it exists so that they can be
-// added without breaking compatibility.
-type JSONWebKeySetOptions struct{}
+// JSONWebKeySetOptions changes how [ParseJSONWebKeySet] behaves.
+type JSONWebKeySetOptions struct {
+	// Limits bounds the keys which are accepted. A key outside of them is skipped. They are not kept by the keys, so they
+	// have to be given again where a key is used.
+	Limits Limits
+}
 
 // NewJSONWebKeySet returns a JWK Set containing a copy of the given keys.
 func NewJSONWebKeySet(keys ...JSONWebKey) *JSONWebKeySet {
@@ -591,6 +628,12 @@ func ParseJSONWebKeySet(data []byte, opts *JSONWebKeySetOptions) (*JSONWebKeySet
 		return nil, errors.New("go-jose/go-jose: invalid JWK Set, keys member is required")
 	}
 
+	var limits Limits
+
+	if opts != nil {
+		limits = opts.Limits
+	}
+
 	keys := make([]JSONWebKey, 0, len(raw.Keys))
 
 	for i, rawKey := range raw.Keys {
@@ -598,7 +641,7 @@ func ParseJSONWebKeySet(data []byte, opts *JSONWebKeySetOptions) (*JSONWebKeySet
 
 		err := checkPublicJWK(rawKey)
 		if err == nil {
-			err = key.unmarshalJSON(rawKey, false)
+			err = key.unmarshalJSON(rawKey, false, limits)
 		}
 
 		if errors.Is(err, errPrivateKey) {
@@ -715,7 +758,7 @@ func ecThumbprintInput(curve elliptic.Curve, x, y *big.Int) (string, error) {
 		newFixedSizeBuffer(y.Bytes(), coordLength).base64()), nil
 }
 
-func rsaThumbprintInput(n *big.Int, e int) (string, error) {
+func rsaThumbprintInput(n *big.Int, e int, limits Limits) (string, error) {
 	// A JWK carrying empty "n" and "e" members parses into a zero modulus and a
 	// zero exponent, which is not a key any thumbprint can describe.
 	if n == nil || n.Sign() <= 0 || e <= 0 {
@@ -724,6 +767,10 @@ func rsaThumbprintInput(n *big.Int, e int) (string, error) {
 
 	if !validRSAExponent(e) {
 		return "", errInvalidRSAExponent
+	}
+
+	if err := limits.checkRSAModulus(n); err != nil {
+		return "", err
 	}
 
 	return fmt.Sprintf(rsaThumbprintTemplate,
@@ -743,8 +790,10 @@ func edThumbprintInput(ed ed25519.PublicKey) (string, error) {
 }
 
 // Thumbprint computes the JWK Thumbprint of a key using the
-// indicated hash algorithm.
-func (k *JSONWebKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
+// indicated hash algorithm. The opts can be used to change the [Limits] the key is subject to.
+func (k *JSONWebKey) Thumbprint(hash crypto.Hash, opts ...Option) ([]byte, error) {
+	limits := limitsFrom(opts)
+
 	// A typed nil satisfies the type switch below, and each case arm reads a field of the key it matched, so the
 	// nil has to be turned away before the switch rather than inside any one of its arms.
 	if value := reflect.ValueOf(k.Key); value.Kind() == reflect.Ptr && value.IsNil() {
@@ -773,13 +822,13 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 
 		input, err = x25519ThumbprintInput(key.PublicKey())
 	case *rsa.PublicKey:
-		input, err = rsaThumbprintInput(key.N, key.E)
+		input, err = rsaThumbprintInput(key.N, key.E, limits)
 	case *rsa.PrivateKey:
-		if err = checkRSAPrivateParameters(key); err != nil {
+		if err = checkRSAPrivateParameters(key, limits); err != nil {
 			return nil, err
 		}
 
-		input, err = rsaThumbprintInput(key.N, key.E)
+		input, err = rsaThumbprintInput(key.N, key.E, limits)
 	case ed25519.PrivateKey:
 		if len(key) != ed25519.PrivateKeySize {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid ed25519 private key, expected %d bytes, got %d", ed25519.PrivateKeySize, len(key))
@@ -796,7 +845,7 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 		// with little entropy can be searched back to the key.
 		return nil, ErrSymmetricThumbprint
 	case OpaqueSigner:
-		return key.Public().Thumbprint(hash)
+		return key.Public().Thumbprint(hash, opts...)
 	default:
 		var ok bool
 		if input, ok, err = mldsaThumbprintInput(k.Key); !ok {
@@ -910,8 +959,11 @@ func publicKeyOps(keyOps []string) []string {
 	return out
 }
 
-// Valid checks that the key contains the expected parameters.
-func (k *JSONWebKey) Valid() bool {
+// Valid checks that the key contains the expected parameters. The opts can be used to change the [Limits] the key is
+// subject to.
+func (k *JSONWebKey) Valid(opts ...Option) bool {
+	limits := limitsFrom(opts)
+
 	if k.Key == nil {
 		return false
 	}
@@ -935,14 +987,14 @@ func (k *JSONWebKey) Valid() bool {
 	case *ecdh.PrivateKey:
 		return validateX25519PrivateKey(key) == nil
 	case *rsa.PublicKey:
-		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) {
+		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) || limits.checkRSAModulus(key.N) != nil {
 			return false
 		}
 	case *rsa.PrivateKey:
-		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) || key.D == nil || len(key.Primes) < 2 || slices.Contains(key.Primes, nil) {
+		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) || limits.checkRSAModulus(key.N) != nil || key.D == nil || len(key.Primes) < 2 || slices.Contains(key.Primes, nil) {
 			return false
 		}
-		if checkRSAPrivateParameters(key) != nil {
+		if checkRSAPrivateParameters(key, limits) != nil {
 			return false
 		}
 	case ed25519.PublicKey:
@@ -969,16 +1021,7 @@ func hasLeadingZero(b *byteBuffer) bool {
 	return len(data) > 0 && data[0] == 0
 }
 
-// MaxRSAModulusBits is the largest RSA modulus size, in bits, that will be accepted when parsing a JWK, and so the
-// largest that will be marshaled into one, or when verifying an x5c certificate chain with [Header.Certificates].
-// Applications that need larger keys can raise this limit.
-//
-// If modifying MaxRSAModulusBits, do it before any parsing occurs.
-var MaxRSAModulusBits = 4096
-
-var errRSAModulusTooLarge = fmt.Errorf("%w: RSA modulus too large", ErrUnsupportedKeyType)
-
-func (key rawJSONWebKey) rsaPublicKey() (*rsa.PublicKey, error) {
+func (key rawJSONWebKey) rsaPublicKey(limits Limits) (*rsa.PublicKey, error) {
 	if key.N == nil || key.E == nil {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, missing n/e values")
 	}
@@ -998,8 +1041,8 @@ func (key rawJSONWebKey) rsaPublicKey() (*rsa.PublicKey, error) {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA key, n and e must be positive")
 	}
 
-	if n.BitLen() > MaxRSAModulusBits {
-		return nil, errRSAModulusTooLarge
+	if err = limits.checkRSAModulus(n); err != nil {
+		return nil, err
 	}
 
 	if !validRSAExponent(e) {
@@ -1030,7 +1073,7 @@ func validRSAExponent(e int) bool {
 	return e >= 3 && e%2 == 1 && e <= 1<<31-1
 }
 
-func fromRsaPublicKey(pub *rsa.PublicKey) (*rawJSONWebKey, error) {
+func fromRsaPublicKey(pub *rsa.PublicKey, limits Limits) (*rawJSONWebKey, error) {
 	if pub == nil || pub.N == nil || pub.N.Sign() <= 0 || pub.E <= 0 {
 		return nil, errors.New("go-jose/go-jose: invalid RSA key (nil, or n/e missing)")
 	}
@@ -1039,8 +1082,8 @@ func fromRsaPublicKey(pub *rsa.PublicKey) (*rawJSONWebKey, error) {
 		return nil, errInvalidRSAExponent
 	}
 
-	if pub.N.BitLen() > MaxRSAModulusBits {
-		return nil, errRSAModulusTooLarge
+	if err := limits.checkRSAModulus(pub.N); err != nil {
+		return nil, err
 	}
 
 	return &rawJSONWebKey{
@@ -1183,7 +1226,7 @@ func (key rawJSONWebKey) edPublicKey() (ed25519.PublicKey, error) {
 	return ed25519.PublicKey(bytes.Clone(publicKey)), nil
 }
 
-func (key rawJSONWebKey) rsaPrivateKey() (*rsa.PrivateKey, error) {
+func (key rawJSONWebKey) rsaPrivateKey(limits Limits) (*rsa.PrivateKey, error) {
 	var missing []string
 	if key.N == nil {
 		missing = append(missing, "N")
@@ -1210,7 +1253,7 @@ func (key rawJSONWebKey) rsaPrivateKey() (*rsa.PrivateKey, error) {
 		return nil, errors.New("go-jose/go-jose: invalid RSA private key, dp, dq and qi must all be present or all be absent")
 	}
 
-	pub, err := key.rsaPublicKey()
+	pub, err := key.rsaPublicKey(limits)
 	if err != nil {
 		return nil, err
 	}
@@ -1240,6 +1283,15 @@ func (key rawJSONWebKey) rsaPrivateKey() (*rsa.PrivateKey, error) {
 
 func ed25519HalvesMatch(ed ed25519.PrivateKey) bool {
 	return bytes.Equal(ed25519.NewKeyFromSeed(ed.Seed())[32:], ed[32:])
+}
+
+// checkJWKCertificates applies the limits to the chain of a JWK, except for the minimum size of an RSA key.
+//
+// The certificates are not trusted for anything: the key is used as it is, and has to match the first certificate, so a
+// weak issuer has no bearing on whether it is safe to use. Refusing the chain would have a JWK Set skip a usable key. The
+// maximum is kept, as it bounds the work of an application which verifies the chain itself.
+func checkJWKCertificates(chain []*x509.Certificate, limits Limits) error {
+	return limits.withoutRSAMinimum().checkCertificates(chain)
 }
 
 func checkCertificateKey(key any, cert *x509.Certificate) error {
@@ -1289,7 +1341,7 @@ func fromEdPrivateKey(ed ed25519.PrivateKey) (*rawJSONWebKey, error) {
 	return raw, nil
 }
 
-func checkRSAPrivateParameters(key *rsa.PrivateKey) error {
+func checkRSAPrivateParameters(key *rsa.PrivateKey, limits Limits) error {
 	if key.D == nil || len(key.Primes) < 2 || slices.Contains(key.Primes, nil) {
 		return errors.New("go-jose/go-jose: invalid RSA private key (d or a prime missing)")
 	}
@@ -1308,6 +1360,13 @@ func checkRSAPrivateParameters(key *rsa.PrivateKey) error {
 		return errors.New("go-jose/go-jose: invalid RSA private key (dp, dq and qi must be positive)")
 	}
 
+	// Validate tests the primes for primality, the cost of which grows with their size.
+	if key.N != nil {
+		if err := limits.checkRSAModulus(key.N); err != nil {
+			return err
+		}
+	}
+
 	if err := key.Validate(); err != nil {
 		return fmt.Errorf("go-jose/go-jose: invalid RSA private key: %w", err)
 	}
@@ -1315,7 +1374,7 @@ func checkRSAPrivateParameters(key *rsa.PrivateKey) error {
 	return nil
 }
 
-func fromRsaPrivateKey(rsa *rsa.PrivateKey) (*rawJSONWebKey, error) {
+func fromRsaPrivateKey(rsa *rsa.PrivateKey, limits Limits) (*rawJSONWebKey, error) {
 	if rsa == nil {
 		return nil, errors.New("go-jose/go-jose: invalid RSA private key (nil)")
 	}
@@ -1324,13 +1383,13 @@ func fromRsaPrivateKey(rsa *rsa.PrivateKey) (*rawJSONWebKey, error) {
 		return nil, ErrUnsupportedKeyType
 	}
 
-	if err := checkRSAPrivateParameters(rsa); err != nil {
+	if err := checkRSAPrivateParameters(rsa, limits); err != nil {
 		return nil, err
 	}
 
 	dp, dq, qi := rsa.Precomputed.Dp, rsa.Precomputed.Dq, rsa.Precomputed.Qinv
 
-	raw, err := fromRsaPublicKey(&rsa.PublicKey)
+	raw, err := fromRsaPublicKey(&rsa.PublicKey, limits)
 	if err != nil {
 		return nil, err
 	}

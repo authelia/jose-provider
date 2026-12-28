@@ -15,12 +15,6 @@ import (
 	"authelia.com/provider/jose/internal/json"
 )
 
-// MaxSignatures is the maximum number of signatures in a JWS at parse time.
-// Higher values mean more potential work done across untrusted input.
-//
-// If modifying MaxSignatures, do it before any parsing occurs.
-var MaxSignatures = 32
-
 // RejectCompactPayloadSpaces has spaces refused in the unencoded payload of a compact serialization, both when parsing
 // and when serializing. RFC 7797 Section 5.2 permits them where the application can transmit the token without
 // modification, so they are accepted unless this is set. Set it where tokens pass through something which treats a
@@ -193,6 +187,9 @@ type JSONWebSignature struct {
 	// Be careful about accessing these directly, prefer to use Verify() or
 	// VerifyMulti() to ensure that the data you're getting is verified.
 	Signatures []Signature
+
+	// The limits the object was parsed or created with.
+	limits Limits
 }
 
 // Signature represents a single signature over the JWS payload and protected header.
@@ -233,17 +230,20 @@ type Signature struct {
 // The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
 // It must be non-empty. Non-matching algorithms cause a parse error.
 //
+// The opts can be used to change the [Limits] of the message, which also apply when it is verified.
+//
 // Deprecated: call ParseSignedJSON or ParseSignedCompact depending on which serialization you expect.
 func ParseSigned(
 	signature string,
 	signatureAlgorithms []SignatureAlgorithm,
+	opts ...Option,
 ) (*JSONWebSignature, error) {
 	trimmed := strings.TrimSpace(signature)
 	if strings.HasPrefix(trimmed, "{") {
-		return ParseSignedJSON(trimmed, signatureAlgorithms)
+		return ParseSignedJSON(trimmed, signatureAlgorithms, opts...)
 	}
 
-	return parseSignedCompact(trimmed, nil, signatureAlgorithms)
+	return parseSignedCompact(trimmed, nil, signatureAlgorithms, limitsFrom(opts))
 }
 
 // ParseSignedCompact parses a message in JWS Compact Serialization. Validation fails if the JWS is
@@ -259,11 +259,14 @@ func ParseSigned(
 //
 // The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
 // It must be non-empty. Non-matching algorithms cause a parse error.
+//
+// The opts can be used to change the [Limits] of the message, which also apply when it is verified.
 func ParseSignedCompact(
 	signature string,
 	signatureAlgorithms []SignatureAlgorithm,
+	opts ...Option,
 ) (*JSONWebSignature, error) {
-	return parseSignedCompact(signature, nil, signatureAlgorithms)
+	return parseSignedCompact(signature, nil, signatureAlgorithms, limitsFrom(opts))
 }
 
 // ParseDetached parses a signed message in compact serialization format with detached payload. Use ParseDetachedJSON
@@ -280,37 +283,43 @@ func ParseSignedCompact(
 //
 // The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
 // It must be non-empty. Non-matching algorithms cause a parse error.
+//
+// The opts can be used to change the [Limits] of the message, which also apply when it is verified.
 func ParseDetached(
 	signature string,
 	payload []byte,
 	signatureAlgorithms []SignatureAlgorithm,
+	opts ...Option,
 ) (*JSONWebSignature, error) {
 	if payload == nil {
 		return nil, errors.New("go-jose/go-jose: nil payload")
 	}
-	return parseSignedCompact(strings.TrimSpace(signature), payload, signatureAlgorithms)
+	return parseSignedCompact(strings.TrimSpace(signature), payload, signatureAlgorithms, limitsFrom(opts))
 }
 
 // ParseDetachedJSON parses a signed message in JWS JSON Serialization with detached payload. RFC 7515 Appendix F
 // detaches it by deleting the "payload" member, and other implementations leave the member as an empty string, so both
-// are accepted. A message which has any other "payload" is rejected, as are messages with more than [MaxSignatures]
-// signatures. The signatures do not get validated during parsing. Call Verify() or VerifyMulti() after parsing to
+// are accepted. A message which has any other "payload" is rejected, as are messages with more signatures than
+// [Limits] permits. The signatures do not get validated during parsing. Call Verify() or VerifyMulti() after parsing to
 // validate them.
 //
 // https://datatracker.ietf.org/doc/html/rfc7515#appendix-F
 //
 // The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
 // It must be non-empty. Non-matching algorithms cause a parse error.
+//
+// The opts can be used to change the [Limits] of the message, which also apply when it is verified.
 func ParseDetachedJSON(
 	signature string,
 	payload []byte,
 	signatureAlgorithms []SignatureAlgorithm,
+	opts ...Option,
 ) (*JSONWebSignature, error) {
 	if payload == nil {
 		return nil, errors.New("go-jose/go-jose: nil payload")
 	}
 
-	return parseSignedJSON(signature, payload, signatureAlgorithms)
+	return parseSignedJSON(signature, payload, signatureAlgorithms, limitsFrom(opts))
 }
 
 // Get a header value
@@ -364,21 +373,24 @@ func (obj JSONWebSignature) computeAuthData(payload []byte, signature *Signature
 }
 
 // ParseSignedJSON parses a message in JWS JSON Serialization. Messages with
-// more than [MaxSignatures] signatures are rejected.
+// more signatures than [Limits] permits are rejected.
 //
 // https://datatracker.ietf.org/doc/html/rfc7515#section-7.2
 //
 // The signatureAlgorithms parameter contains the allowable algorithms in the "alg" header parameter.
 // It must be non-empty. Non-matching algorithms cause a parse error.
+//
+// The opts can be used to change the [Limits] of the message, which also apply when it is verified.
 func ParseSignedJSON(
 	input string,
 	signatureAlgorithms []SignatureAlgorithm,
+	opts ...Option,
 ) (*JSONWebSignature, error) {
-	return parseSignedJSON(input, nil, signatureAlgorithms)
+	return parseSignedJSON(input, nil, signatureAlgorithms, limitsFrom(opts))
 }
 
 // parseSignedJSON parses the JSON serialization. The payload is nil unless it is detached.
-func parseSignedJSON(input string, payload []byte, signatureAlgorithms []SignatureAlgorithm) (*JSONWebSignature, error) {
+func parseSignedJSON(input string, payload []byte, signatureAlgorithms []SignatureAlgorithm, limits Limits) (*JSONWebSignature, error) {
 	if len(input) == 0 {
 		return nil, errEmptyInput
 	}
@@ -412,7 +424,7 @@ func parseSignedJSON(input string, payload []byte, signatureAlgorithms []Signatu
 		parsed.Payload = resolvedPayload(payload)
 	}
 
-	return parsed.sanitized(signatureAlgorithms)
+	return parsed.sanitized(signatureAlgorithms, limits)
 }
 
 func containsSignatureAlgorithm(haystack []SignatureAlgorithm, needle SignatureAlgorithm) bool {
@@ -444,7 +456,7 @@ func newErrUnexpectedSignatureAlgorithm(got SignatureAlgorithm, expected []Signa
 }
 
 // sanitized produces a cleaned-up JWS object from the raw JSON.
-func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgorithm) (*JSONWebSignature, error) {
+func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgorithm, limits Limits) (*JSONWebSignature, error) {
 	if len(signatureAlgorithms) == 0 {
 		return nil, errors.New("go-jose/go-jose: no signature algorithms specified")
 	}
@@ -452,13 +464,13 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 		return nil, fmt.Errorf("go-jose/go-jose: missing payload in JWS message")
 	}
 
-	// The flattened and compact serializations have no "signatures" member but still carry one signature.
-	if max(len(parsed.Signatures), 1) > MaxSignatures {
-		return nil, fmt.Errorf("go-jose/go-jose: too many signatures in JWS; maximum is %d", MaxSignatures)
+	if err := limits.checkSignatures(len(parsed.Signatures)); err != nil {
+		return nil, err
 	}
 
 	obj := &JSONWebSignature{
 		Signatures: make([]Signature, len(parsed.Signatures)),
+		limits:     limits,
 	}
 
 	if len(parsed.Signatures) == 0 {
@@ -509,20 +521,20 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 			return nil, newErrUnexpectedSignatureAlgorithm(alg, signatureAlgorithms)
 		}
 
-		signature.Header, err = mergedHeaders.sanitized()
+		signature.Header, err = mergedHeaders.sanitized(limits)
 		if err != nil {
 			return nil, err
 		}
 
 		if signature.header != nil {
-			signature.Unprotected, err = signature.header.sanitized()
+			signature.Unprotected, err = signature.header.sanitized(limits)
 			if err != nil {
 				return nil, err
 			}
 		}
 
 		if signature.protected != nil {
-			signature.Protected, err = signature.protected.sanitized()
+			signature.Protected, err = signature.protected.sanitized(limits)
 			if err != nil {
 				return nil, err
 			}
@@ -530,7 +542,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 
 		// As per RFC 7515 Section 4.1.3, only public keys are allowed to be embedded.
 		jwk := signature.Header.JSONWebKey
-		if jwk != nil && (!jwk.Valid() || !jwk.IsPublic()) {
+		if jwk != nil && (!jwk.Valid(WithLimits(limits)) || !jwk.IsPublic()) {
 			return nil, errors.New("go-jose/go-jose: invalid embedded jwk, must be public key")
 		}
 
@@ -587,20 +599,20 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 			return nil, newErrUnexpectedSignatureAlgorithm(alg, signatureAlgorithms)
 		}
 
-		obj.Signatures[i].Header, err = mergedHeaders.sanitized()
+		obj.Signatures[i].Header, err = mergedHeaders.sanitized(limits)
 		if err != nil {
 			return nil, err
 		}
 
 		if obj.Signatures[i].header != nil {
-			obj.Signatures[i].Unprotected, err = obj.Signatures[i].header.sanitized()
+			obj.Signatures[i].Unprotected, err = obj.Signatures[i].header.sanitized(limits)
 			if err != nil {
 				return nil, err
 			}
 		}
 
 		if obj.Signatures[i].protected != nil {
-			obj.Signatures[i].Protected, err = obj.Signatures[i].protected.sanitized()
+			obj.Signatures[i].Protected, err = obj.Signatures[i].protected.sanitized(limits)
 			if err != nil {
 				return nil, err
 			}
@@ -610,7 +622,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 
 		// As per RFC 7515 Section 4.1.3, only public keys are allowed to be embedded.
 		jwk := obj.Signatures[i].Header.JSONWebKey
-		if jwk != nil && (!jwk.Valid() || !jwk.IsPublic()) {
+		if jwk != nil && (!jwk.Valid(WithLimits(limits)) || !jwk.IsPublic()) {
 			return nil, errors.New("go-jose/go-jose: invalid embedded jwk, must be public key")
 		}
 
@@ -671,6 +683,7 @@ func parseSignedCompact(
 	input string,
 	payload []byte,
 	signatureAlgorithms []SignatureAlgorithm,
+	limits Limits,
 ) (*JSONWebSignature, error) {
 	if len(input) == 0 {
 		return nil, errEmptyInput
@@ -742,7 +755,7 @@ func parseSignedCompact(
 		Protected: newBuffer(rawProtected),
 		Signature: newBuffer(signature),
 	}
-	return raw.sanitized(signatureAlgorithms)
+	return raw.sanitized(signatureAlgorithms, limits)
 }
 
 func (sig Signature) serializedProtected() ([]byte, error) {

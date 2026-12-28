@@ -225,7 +225,7 @@ func TestOpaqueSignerRefusesARotatedPublicKeyTheVerifierRejects(t *testing.T) {
 }
 
 func makeOpaqueSigner(t *testing.T, signingKey any, alg SignatureAlgorithm) *signWrapper {
-	ri, err := makeJWSRecipient(alg, signingKey)
+	ri, err := makeJWSRecipient(alg, signingKey, Limits{})
 	require.NoError(t, err)
 	return &signWrapper{
 		wrapped: ri.signer,
@@ -237,7 +237,7 @@ func makeOpaqueSigner(t *testing.T, signingKey any, alg SignatureAlgorithm) *sig
 func makeOpaqueVerifier(t *testing.T, verificationKey []any, alg SignatureAlgorithm) *verifyWrapper {
 	verifiers := []payloadVerifier{}
 	for _, vk := range verificationKey {
-		verifier, err := newVerifier(vk)
+		verifier, err := newVerifier(vk, Limits{})
 		require.NoError(t, err)
 		verifiers = append(verifiers, verifier)
 	}
@@ -277,7 +277,7 @@ func TestRoundtripsJWEOpaque(t *testing.T) {
 }
 
 func makeOpaqueKeyEncrypter(t *testing.T, signingKey any, alg KeyAlgorithm, kid string) *keyEncryptWrapper {
-	rki, err := makeJWERecipient(alg, signingKey)
+	rki, err := makeJWERecipient(alg, signingKey, Limits{})
 	require.NoError(t, err, "alg=%v", alg)
 	return &keyEncryptWrapper{
 		wrapped: rki.keyEncrypter,
@@ -287,7 +287,7 @@ func makeOpaqueKeyEncrypter(t *testing.T, signingKey any, alg KeyAlgorithm, kid 
 }
 
 func makeOpaqueKeyDecrypter(t *testing.T, decryptionKey any, alg KeyAlgorithm) *keyDecryptWrapper {
-	kd, err := newDecrypter(decryptionKey)
+	kd, err := newDecrypter(decryptionKey, Limits{})
 	require.NoError(t, err)
 
 	return &keyDecryptWrapper{

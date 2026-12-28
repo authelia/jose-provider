@@ -51,10 +51,10 @@ func TestEd25519(t *testing.T) {
 }
 
 func TestInvalidAlgorithmsRSA(t *testing.T) {
-	_, err := newRSARecipient("XYZ", nil)
+	_, err := newRSARecipient("XYZ", nil, Limits{})
 	assert.Same(t, ErrUnsupportedAlgorithm, err, "should return error on invalid algorithm")
 
-	_, err = newRSASigner("XYZ", nil)
+	_, err = newRSASigner("XYZ", nil, Limits{})
 	assert.Same(t, ErrUnsupportedAlgorithm, err, "should return error on invalid algorithm")
 
 	enc := new(rsaEncrypterVerifier)
@@ -583,23 +583,23 @@ func TestRSARejectsUndersizedKeys(t *testing.T) {
 
 	for _, alg := range []SignatureAlgorithm{RS256, RS384, RS512, PS256, PS384, PS512} {
 		_, err = signer.signPayload([]byte("payload"), alg)
-		assert.Same(t, ErrInvalidKeySize, err, "signPayload(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
+		assert.ErrorIs(t, err, ErrInvalidKeySize, "signPayload(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
 
 		err = verifier.verifyPayload([]byte("payload"), make([]byte, 128), alg)
-		assert.Same(t, ErrInvalidKeySize, err, "verifyPayload(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
+		assert.ErrorIs(t, err, ErrInvalidKeySize, "verifyPayload(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
 	}
 
 	for _, alg := range []KeyAlgorithm{RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512} {
 		_, err = verifier.encrypt(make([]byte, 32), alg)
-		assert.Same(t, ErrInvalidKeySize, err, "encrypt(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
+		assert.ErrorIs(t, err, ErrInvalidKeySize, "encrypt(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
 
 		_, err = signer.decrypt(make([]byte, 128), alg, randomKeyGenerator{size: 32})
-		assert.Same(t, ErrInvalidKeySize, err, "decrypt(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
+		assert.ErrorIs(t, err, ErrInvalidKeySize, "decrypt(%s) with a 1024 bit key: got %v, want %v", alg, err, ErrInvalidKeySize)
 	}
 }
 
 func TestRSAAcceptsMinimumKeySize(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, minRSAKeyBits)
+	key, err := rsa.GenerateKey(rand.Reader, DefaultMinRSAModulusBits)
 	require.NoError(t, err)
 
 	signer := &rsaDecrypterSigner{privateKey: key}
@@ -607,7 +607,7 @@ func TestRSAAcceptsMinimumKeySize(t *testing.T) {
 
 	for _, alg := range []SignatureAlgorithm{RS256, PS512} {
 		sig, err := signer.signPayload([]byte("payload"), alg)
-		require.NoError(t, err, "signPayload(%s) with a %d bit key", alg, minRSAKeyBits)
+		require.NoError(t, err, "signPayload(%s) with a %d bit key", alg, DefaultMinRSAModulusBits)
 
 		err = verifier.verifyPayload([]byte("payload"), sig.Signature, alg)
 		assert.NoError(t, err, "verifyPayload(%s) rejected a conforming key", alg)
@@ -620,10 +620,10 @@ func TestRSAAcceptsMinimumKeySize(t *testing.T) {
 
 	for _, alg := range []KeyAlgorithm{RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512} {
 		jek, err := verifier.encrypt(cek, alg)
-		require.NoError(t, err, "encrypt(%s) with a %d bit key", alg, minRSAKeyBits)
+		require.NoError(t, err, "encrypt(%s) with a %d bit key", alg, DefaultMinRSAModulusBits)
 
 		actual, err := signer.decrypt(jek, alg, randomKeyGenerator{size: len(cek)})
-		require.NoError(t, err, "decrypt(%s) with a %d bit key", alg, minRSAKeyBits)
+		require.NoError(t, err, "decrypt(%s) with a %d bit key", alg, DefaultMinRSAModulusBits)
 		assert.Equal(t, cek, actual, "decrypt(%s)", alg)
 	}
 }

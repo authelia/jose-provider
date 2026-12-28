@@ -64,6 +64,7 @@ type genericEncrypter struct {
 	extraHeaders   map[HeaderKey]any
 	apuData        []byte
 	apvData        []byte
+	limits         Limits
 }
 
 // ecdhPartyInfo extracts the ECDH-ES PartyUInfo and PartyVInfo values from the
@@ -139,6 +140,10 @@ type EncrypterOptions struct {
 	//
 	// [json.Marshal]: https://pkg.go.dev/encoding/json#Marshal
 	ExtraHeaders map[HeaderKey]any
+
+	// Limits bounds the recipients' keys and the number of recipients. The zero
+	// value is the default limits.
+	Limits Limits
 }
 
 // WithHeader adds an arbitrary value to the ExtraHeaders map, initializing it
@@ -203,10 +208,6 @@ type Recipient struct {
 // The HPKE integrated encryption algorithms, such as [HPKE_0], encrypt the plaintext themselves, so enc has to be empty for
 // them. An OpaqueKeyEncrypter cannot be used with them.
 func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions) (Encrypter, error) {
-	if MaxRecipients < 1 {
-		return nil, fmt.Errorf("go-jose/go-jose: too many recipients in JWE; maximum is %d", MaxRecipients)
-	}
-
 	if isIntegratedEncryption(rcpt.Algorithm) {
 		return newIntegratedEncrypter(enc, rcpt, opts)
 	}
@@ -219,6 +220,7 @@ func NewEncrypter(enc ContentEncryption, rcpt Recipient, opts *EncrypterOptions)
 	if opts != nil {
 		encrypter.compressionAlg = opts.Compression
 		encrypter.extraHeaders = opts.ExtraHeaders
+		encrypter.limits = opts.Limits
 
 		// "enc" and "zip" are written into the protected header from the arguments to this call, and "alg" into
 		// each recipient header from the recipient itself.
@@ -336,8 +338,15 @@ func NewMultiEncrypter(enc ContentEncryption, rcpts []Recipient, opts *Encrypter
 	if len(rcpts) == 0 {
 		return nil, fmt.Errorf("go-jose/go-jose: recipients is nil or empty")
 	}
-	if len(rcpts) > MaxRecipients {
-		return nil, fmt.Errorf("go-jose/go-jose: too many recipients in JWE; maximum is %d", MaxRecipients)
+
+	var limits Limits
+
+	if opts != nil {
+		limits = opts.Limits
+	}
+
+	if err := limits.checkRecipients(len(rcpts)); err != nil {
+		return nil, err
 	}
 
 	encrypter := &genericEncrypter{
@@ -352,6 +361,7 @@ func NewMultiEncrypter(enc ContentEncryption, rcpts []Recipient, opts *Encrypter
 	if opts != nil {
 		encrypter.compressionAlg = opts.Compression
 		encrypter.extraHeaders = opts.ExtraHeaders
+		encrypter.limits = opts.Limits
 
 		// "enc" and "zip" are written into the protected header from the arguments to this call, and "alg" into
 		// each recipient header from the recipient itself.
@@ -387,7 +397,7 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 		return fmt.Errorf("go-jose/go-jose: key algorithm '%s' not supported in multi-recipient mode", recipient.Algorithm)
 	}
 
-	recipientInfo, err = makeJWERecipient(recipient.Algorithm, recipient.Key)
+	recipientInfo, err = makeJWERecipient(recipient.Algorithm, recipient.Key, ctx.limits)
 	if err != nil {
 		return err
 	}
@@ -452,14 +462,14 @@ func (ctx *genericEncrypter) addRecipient(recipient Recipient) (err error) {
 	return nil
 }
 
-func makeJWERecipient(alg KeyAlgorithm, encryptionKey any) (recipientKeyInfo, error) {
+func makeJWERecipient(alg KeyAlgorithm, encryptionKey any, limits Limits) (recipientKeyInfo, error) {
 	if err := checkSuitableJWK(encryptionKey, jwkUseEncryption, string(alg), "", jweKeyOps(alg, true)); err != nil {
 		return recipientKeyInfo{}, err
 	}
 
 	switch encryptionKey := encryptionKey.(type) {
 	case *rsa.PublicKey:
-		return newRSARecipient(alg, encryptionKey)
+		return newRSARecipient(alg, encryptionKey, limits)
 	case *ecdsa.PublicKey:
 		if isHPKE(alg) {
 			return newHPKERecipientFromEC(alg, encryptionKey)
@@ -479,7 +489,7 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any) (recipientKeyInfo, er
 	case string:
 		return newSymmetricRecipient(alg, []byte(encryptionKey))
 	case JSONWebKey:
-		recipient, err := makeJWERecipient(alg, encryptionKey.Key)
+		recipient, err := makeJWERecipient(alg, encryptionKey.Key, limits)
 		recipient.keyID = encryptionKey.KeyID
 		return recipient, err
 	case *JSONWebKey:
@@ -487,7 +497,7 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any) (recipientKeyInfo, er
 			return recipientKeyInfo{}, ErrUnsupportedKeyType
 		}
 
-		recipient, err := makeJWERecipient(alg, encryptionKey.Key)
+		recipient, err := makeJWERecipient(alg, encryptionKey.Key, limits)
 		recipient.keyID = encryptionKey.KeyID
 		return recipient, err
 	case OpaqueKeyEncrypter:
@@ -497,11 +507,12 @@ func makeJWERecipient(alg KeyAlgorithm, encryptionKey any) (recipientKeyInfo, er
 }
 
 // newDecrypter creates an appropriate decrypter based on the key type
-func newDecrypter(decryptionKey any) (keyDecrypter, error) {
+func newDecrypter(decryptionKey any, limits Limits) (keyDecrypter, error) {
 	switch decryptionKey := decryptionKey.(type) {
 	case *rsa.PrivateKey:
 		return &rsaDecrypterSigner{
 			privateKey: decryptionKey,
+			limits:     limits,
 		}, nil
 	case *ecdsa.PrivateKey:
 		return &ecDecrypterSigner{
@@ -524,15 +535,15 @@ func newDecrypter(decryptionKey any) (keyDecrypter, error) {
 			key: []byte(decryptionKey),
 		}, nil
 	case JSONWebKey:
-		return newDecrypter(decryptionKey.Key)
+		return newDecrypter(decryptionKey.Key, limits)
 	case *JSONWebKey:
 		if decryptionKey == nil {
 			return nil, ErrUnsupportedKeyType
 		}
 
-		return newDecrypter(decryptionKey.Key)
+		return newDecrypter(decryptionKey.Key, limits)
 	case OpaqueKeyDecrypter:
-		return &opaqueKeyDecrypter{decrypter: decryptionKey}, nil
+		return &opaqueKeyDecrypter{decrypter: decryptionKey, limits: limits}, nil
 	default:
 		return nil, ErrUnsupportedKeyType
 	}
@@ -545,7 +556,7 @@ func (ctx *genericEncrypter) Encrypt(plaintext []byte) (*JSONWebEncryption, erro
 
 // Implementation of encrypt method producing a JWE object.
 func (ctx *genericEncrypter) EncryptWithAuthData(plaintext, aad []byte) (*JSONWebEncryption, error) {
-	obj := &JSONWebEncryption{}
+	obj := &JSONWebEncryption{limits: ctx.limits}
 
 	// RFC 7516 Section 7.2.1: the "aad" member MUST be absent when the value is empty. Keeping an empty value would
 	// authenticate it differently from an absent one, and it can't be recovered from the serialized object.
@@ -649,14 +660,14 @@ func (obj *JSONWebEncryption) completeProtected(compressionAlg CompressionAlgori
 			return nil, fmt.Errorf("%w: %q is determined by the operation and cannot be supplied", ErrReservedHeaderParameter, k)
 		}
 
-		b, err := json.Marshal(v)
+		b, err := marshalHeaderValue(v, obj.limits)
 		if err != nil {
 			return nil, err
 		}
 		(*obj.protected)[k] = makeRawMessage(b)
 	}
 
-	if err = obj.protected.checkParses(); err != nil {
+	if err = obj.protected.checkParses(obj.limits); err != nil {
 		return nil, err
 	}
 
@@ -678,6 +689,7 @@ func (ctx *genericEncrypter) Options() EncrypterOptions {
 	return EncrypterOptions{
 		Compression:  ctx.compressionAlg,
 		ExtraHeaders: ctx.extraHeaders,
+		Limits:       ctx.limits,
 	}
 }
 
@@ -763,12 +775,12 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 		errKey    error
 	)
 
-	budget := newPBES2Budget()
+	budget := newDecryptBudget(obj.limits)
 
 	// A JWK Set may hold several keys under one "kid", so each candidate is tried before the message is
 	// rejected. Which candidate failed is not reported: that would disclose how the set was searched.
 	for _, key := range keys {
-		decrypter, err := newDecrypter(key)
+		decrypter, err := newDecrypter(key, obj.limits)
 		if err != nil {
 			if errKey == nil {
 				errKey = err
@@ -779,7 +791,7 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 
 		usable = true
 
-		if err = budget.spend(decrypter, recipientHeaders); err != nil {
+		if err = budget.spend(decrypter, recipientHeaders, &recipient); err != nil {
 			return nil, err
 		}
 
@@ -834,6 +846,9 @@ func (obj JSONWebEncryption) Decrypt(decryptionKey any) ([]byte, error) {
 // If your application does not require PBES2, leave those algorithms out of calls to ParseEncrypted,
 // ParseEncryptedJSON and ParseEncryptedCompact. If it does, use Decrypt() rather than DecryptMulti(), as Decrypt()
 // only processes single-recipient messages.
+//
+// RSA private key operations are bounded in the same way, by the MaxRSADecryptions field of [Limits], and exceeding it is
+// reported as ErrRSAWorkLimit.
 func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byte, error) {
 	err := obj.checkNoCritical()
 	if err != nil {
@@ -851,7 +866,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 			return -1, Header{}, nil, err
 		}
 
-		header, err := obj.publicHeaders(&obj.recipients[0]).sanitized()
+		header, err := obj.publicHeaders(&obj.recipients[0]).sanitized(obj.limits)
 		if err != nil {
 			return -1, Header{}, nil, fmt.Errorf("go-jose/go-jose: failed to sanitize header: %v", err)
 		}
@@ -893,7 +908,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 	// "kid" and "alg" are written into each recipient's own header, so the key is selected per recipient rather
 	// than once for the message: a multi-recipient JWE carries neither globally. A JWK Set may then hold several
 	// keys under one "kid", so each candidate is tried before the recipient is given up on.
-	budget := newPBES2Budget()
+	budget := newDecryptBudget(obj.limits)
 
 	for i := range obj.recipients {
 		recipient := obj.recipients[i]
@@ -913,7 +928,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 		}
 
 		for _, key := range keys {
-			decrypter, err := newDecrypter(key)
+			decrypter, err := newDecrypter(key, obj.limits)
 			if err != nil {
 				if errKey == nil {
 					errKey = err
@@ -924,7 +939,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 
 			usable = true
 
-			if err = budget.spend(decrypter, recipientHeaders); err != nil {
+			if err = budget.spend(decrypter, recipientHeaders, &recipient); err != nil {
 				return -1, Header{}, nil, err
 			}
 
@@ -979,7 +994,7 @@ func (obj JSONWebEncryption) DecryptMulti(decryptionKey any) (int, Header, []byt
 		return -1, Header{}, nil, err
 	}
 
-	sanitized, err := headers.sanitized()
+	sanitized, err := headers.sanitized(obj.limits)
 	if err != nil {
 		return -1, Header{}, nil, fmt.Errorf("go-jose/go-jose: failed to sanitize header: %v", err)
 	}

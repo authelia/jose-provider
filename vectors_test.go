@@ -259,7 +259,7 @@ func checkVectorJWS(t *testing.T, v vector, serialization, message string) error
 			input, err := obj.computeAuthData(payload, &signature)
 			require.NoError(t, err)
 
-			recipient, err := makeJWSRecipient(alg, k)
+			recipient, err := makeJWSRecipient(alg, k, Limits{})
 			require.NoError(t, err)
 
 			actual, err := recipient.signer.signPayload(input, alg)
