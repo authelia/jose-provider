@@ -290,6 +290,7 @@ func TestLimitsStayWithMessage(t *testing.T) {
 		decrypted, err := parsed.Decrypt(key)
 		require.NoError(t, err)
 		assert.Equal(t, payload, decrypted)
+
 		_, header, _, err := parsed.DecryptMulti(key)
 		require.NoError(t, err)
 		assert.NotNil(t, header.JSONWebKey)
@@ -393,9 +394,11 @@ func TestCertificateChainDepth(t *testing.T) {
 			// Certificates which come from the caller's options count as well.
 			opts := x509.VerifyOptions{Roots: x509.NewCertPool(), Intermediates: x509.NewCertPool()}
 			opts.Roots.AddCert(overLimit[10])
+
 			for _, cert := range overLimit[1:10] {
 				opts.Intermediates.AddCert(cert)
 			}
+
 			_, err = Header{certificates: overLimit[:1]}.Certificates(opts)
 			assert.ErrorContains(t, err, "too many certificates")
 
@@ -403,6 +406,7 @@ func TestCertificateChainDepth(t *testing.T) {
 			opts.Roots.AddCert(overLimit[5])
 			chains, err = Header{certificates: overLimit[:1]}.Certificates(opts)
 			require.NoError(t, err)
+
 			for _, chain := range chains {
 				assert.LessOrEqual(t, len(chain), 10)
 			}
@@ -625,6 +629,7 @@ func TestRSADecryptBudget(t *testing.T) {
 
 				headers := rawHeader{}
 				require.NoError(t, headers.set(headerAlgorithm, alg))
+
 				other := rawHeader{}
 				require.NoError(t, other.set(headerAlgorithm, A128KW))
 

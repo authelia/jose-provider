@@ -31,6 +31,7 @@ func TestMLDSAAlgParamsRoundtrip(t *testing.T) {
 	for _, alg := range mldsaAlgs {
 		params, ok := mldsaParamsFor(alg)
 		require.True(t, ok, "mldsaParamsFor(%s) = _, false; want true", alg)
+
 		got, ok := mldsaAlgFor(params)
 		if !ok || got != alg {
 			assert.Failf(t, "unexpected result", "mldsaAlgFor(%v) = %q, %v; want %q, true", params, got, ok, alg)
@@ -80,8 +81,11 @@ func TestMLDSANilKeysAreInvalid(t *testing.T) {
 }
 
 func TestMLDSAUnusableKeysDoNotPanic(t *testing.T) {
-	var nilPriv *mldsa.PrivateKey
-	var nilPub *mldsa.PublicKey
+	var (
+		nilPriv *mldsa.PrivateKey
+		nilPub  *mldsa.PublicKey
+	)
+
 	zeroPriv := new(mldsa.PrivateKey)
 	zeroPub := new(mldsa.PublicKey)
 
@@ -98,6 +102,7 @@ func TestMLDSAUnusableKeysDoNotPanic(t *testing.T) {
 
 				assert.False(t, jwk.Valid(), "Valid() = true; want false")
 				assert.False(t, jwk.IsPublic(), "IsPublic() = true; want false")
+
 				_, err := NewSigner(SigningKey{Algorithm: ML_DSA_65, Key: tc.key}, nil)
 				assert.Error(t, err, "NewSigner accepted the key")
 				_, err = jwk.MarshalJSON()
@@ -127,6 +132,7 @@ func TestMLDSAUnusableKeysDoNotPanic(t *testing.T) {
 
 				assert.False(t, jwk.Valid(), "Valid() = true; want false")
 				assert.False(t, jwk.IsPublic(), "IsPublic() = true; want false")
+
 				_, err := obj.Verify(tc.key)
 				assert.Error(t, err, "Verify accepted the key")
 				_, err = jwk.MarshalJSON()
@@ -159,6 +165,7 @@ func TestMLDSARoundtripJWSCorruptSignature(t *testing.T) {
 	corrupter := func(obj *JSONWebSignature) {
 		obj.Signatures[0].Signature[10]++
 	}
+
 	for _, alg := range mldsaAlgs {
 		priv := mldsaTestKey(t, alg)
 		err := RoundtripJWS(alg, func(obj *JSONWebSignature) (string, error) {
@@ -237,8 +244,10 @@ func TestMLDSASignWithJSONWebKey(t *testing.T) {
 		require.NoError(t, err, "%s: CompactSerialize", alg)
 		parsed, err := ParseSigned(serialized, []SignatureAlgorithm{alg})
 		require.NoError(t, err, "%s: ParseSigned", alg)
+
 		kid := parsed.Signatures[0].Header.KeyID
 		assert.Equal(t, "test-kid", kid, "%s: KeyID = %q; want %q", alg, kid, "test-kid")
+
 		_, err = parsed.Verify(&JSONWebKey{Key: priv.PublicKey()})
 		assert.NoError(t, err, "%s: Verify with JSONWebKey", alg)
 	}
@@ -248,6 +257,7 @@ func TestMLDSASignaturesAreRandomized(t *testing.T) {
 	priv := mldsaTestKey(t, ML_DSA_44)
 	signer, err := NewSigner(SigningKey{Algorithm: ML_DSA_44, Key: priv}, nil)
 	require.NoError(t, err, "NewSigner")
+
 	payload := []byte("Lorem ipsum dolor sit amet")
 	first, err := signer.Sign(payload)
 	require.NoError(t, err, "Sign")
@@ -264,8 +274,10 @@ func TestMLDSAMarshalPublicJWK(t *testing.T) {
 		require.NoError(t, err, "%s: MarshalJSON", alg)
 
 		var raw map[string]any
+
 		err = json.Unmarshal(data, &raw)
 		require.NoError(t, err, "%s: unmarshal into map", alg)
+
 		if raw["kty"] != "AKP" {
 			assert.Failf(t, "unexpected result", "%s: kty = %v; want AKP", alg, raw["kty"])
 		}
@@ -274,10 +286,13 @@ func TestMLDSAMarshalPublicJWK(t *testing.T) {
 		if raw["alg"] != string(alg) {
 			assert.Failf(t, "unexpected result", "%s: alg = %v; want %s", alg, raw["alg"], alg)
 		}
+
 		_, ok := raw["priv"]
 		assert.False(t, ok, "%s: public JWK contains priv", alg)
+
 		pub, err := base64.RawURLEncoding.DecodeString(raw["pub"].(string))
 		require.NoError(t, err, "%s: pub is not raw base64url", alg)
+
 		if len(pub) != mldsaExpectedPubSize[alg] {
 			assert.Failf(t, "unexpected result", "%s: len(pub) = %d; want %d", alg, len(pub), mldsaExpectedPubSize[alg])
 		}
@@ -298,8 +313,10 @@ func TestMLDSAMarshalPrivateJWK(t *testing.T) {
 		require.NoError(t, err, "%s: MarshalJSON", alg)
 
 		var raw map[string]any
+
 		err = json.Unmarshal(data, &raw)
 		require.NoError(t, err, "%s: unmarshal into map", alg)
+
 		if raw["kty"] != "AKP" || raw["alg"] != string(alg) {
 			assert.Failf(t, "unexpected result", "%s: kty/alg = %v/%v; want AKP/%s", alg, raw["kty"], raw["alg"], alg)
 		}
@@ -344,7 +361,9 @@ func TestMLDSAEmbedJWKWithContradictoryAlgorithm(t *testing.T) {
 func TestMLDSAMarshalPreservesOtherKtyAlgHandling(t *testing.T) {
 	data, err := (&JSONWebKey{Key: ed25519PublicKey, Algorithm: "EdDSA"}).MarshalJSON()
 	require.NoError(t, err, "MarshalJSON")
+
 	var raw map[string]any
+
 	err = json.Unmarshal(data, &raw)
 	require.NoError(t, err, "unmarshal")
 	assert.Equal(t, "EdDSA", raw["alg"])
@@ -366,8 +385,10 @@ func TestMLDSAJWKRoundtrip(t *testing.T) {
 				require.NoError(t, err, "MarshalJSON")
 
 				var parsed JSONWebKey
+
 				err = parsed.UnmarshalJSON(data)
 				require.NoError(t, err, "UnmarshalJSON")
+
 				if parsed.KeyID != "kid-1" || parsed.Use != "sig" || parsed.Algorithm != string(alg) {
 					assert.Failf(t, "unexpected result", "metadata lost: kid=%q use=%q alg=%q", parsed.KeyID, parsed.Use, parsed.Algorithm)
 				}
@@ -392,7 +413,9 @@ func TestMLDSAParsedJWKSigns(t *testing.T) {
 	priv := mldsaTestKey(t, ML_DSA_65)
 	data, err := (&JSONWebKey{Key: priv}).MarshalJSON()
 	require.NoError(t, err, "MarshalJSON")
+
 	var parsed JSONWebKey
+
 	err = parsed.UnmarshalJSON(data)
 	require.NoError(t, err, "UnmarshalJSON")
 	assert.NoError(t, RoundtripJWS(ML_DSA_65, func(obj *JSONWebSignature) (string, error) {
@@ -455,6 +478,7 @@ func TestMLDSAParseJWKRejects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var key JSONWebKey
+
 			err := key.UnmarshalJSON([]byte(tc.json))
 			assert.Error(t, err, "UnmarshalJSON accepted %s", tc.name)
 			assert.Equal(t, tc.unsupported, errors.Is(err, ErrUnsupportedKeyType), "error: %v", err)
@@ -468,6 +492,7 @@ func TestMLDSAJWKWithCertificateChain(t *testing.T) {
 
 	newCert := func(key *mldsa.PrivateKey) string {
 		t.Helper()
+
 		tmpl := &x509.Certificate{
 			SerialNumber:          big.NewInt(1),
 			Subject:               pkix.Name{CommonName: "ml-dsa test"},
@@ -479,6 +504,7 @@ func TestMLDSAJWKWithCertificateChain(t *testing.T) {
 		}
 		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.PublicKey(), key)
 		require.NoError(t, err, "CreateCertificate")
+
 		return base64.StdEncoding.EncodeToString(der)
 	}
 
@@ -486,13 +512,17 @@ func TestMLDSAJWKWithCertificateChain(t *testing.T) {
 
 	// Matching chain: accepted.
 	matching := fmt.Sprintf(`{"kty":"AKP","alg":"ML-DSA-44","pub":%q,"x5c":[%q]}`, pub, newCert(priv))
+
 	var key JSONWebKey
+
 	err := key.UnmarshalJSON([]byte(matching))
 	assert.NoError(t, err, "UnmarshalJSON with a matching x5c")
 
 	// Mismatched chain: rejected.
 	mismatched := fmt.Sprintf(`{"kty":"AKP","alg":"ML-DSA-44","pub":%q,"x5c":[%q]}`, pub, newCert(other))
+
 	var bad JSONWebKey
+
 	err = bad.UnmarshalJSON([]byte(mismatched))
 	assert.Error(t, err, "UnmarshalJSON accepted a JWK whose x5c leaf does not match pub")
 }
@@ -509,6 +539,7 @@ func TestMLDSAThumbprint(t *testing.T) {
 
 		got, err := (&JSONWebKey{Key: priv.PublicKey()}).Thumbprint(crypto.SHA256)
 		require.NoError(t, err, "%s: Thumbprint", alg)
+
 		if !bytes.Equal(got, want[:]) {
 			assert.Failf(t, "unexpected result", "%s: thumbprint = %x; want %x", alg, got, want[:])
 		}
@@ -521,10 +552,12 @@ func TestMLDSAThumbprint(t *testing.T) {
 
 func TestMLDSAThumbprintDiffersByAlg(t *testing.T) {
 	seen := map[string]SignatureAlgorithm{}
+
 	for _, alg := range mldsaAlgs {
 		priv := mldsaTestKey(t, alg)
 		tp, err := (&JSONWebKey{Key: priv.PublicKey()}).Thumbprint(crypto.SHA256)
 		require.NoError(t, err, "%s: Thumbprint", alg)
+
 		prev, ok := seen[string(tp)]
 		assert.False(t, ok, "%s collided with %s", alg, prev)
 		seen[string(tp)] = alg
@@ -547,9 +580,12 @@ var mldsaAlgs = []SignatureAlgorithm{ML_DSA_44, ML_DSA_65, ML_DSA_87}
 
 func mldsaTestKey(t *testing.T, alg SignatureAlgorithm) *mldsa.PrivateKey {
 	t.Helper()
+
 	params, ok := mldsaParamsFor(alg)
 	require.True(t, ok, "mldsaParamsFor(%s): unknown algorithm", alg)
+
 	key, err := mldsa.GenerateKey(params)
 	require.NoError(t, err, "mldsa.GenerateKey(%s)", alg)
+
 	return key
 }

@@ -80,6 +80,7 @@ func (c Claims) ValidateWithLeeway(e Expected, leeway time.Duration) error {
 
 	if len(e.AnyAudience) != 0 {
 		var intersection bool
+
 		for _, v := range e.AnyAudience {
 			if c.Audience.Contains(v) {
 				intersection = true
@@ -92,7 +93,7 @@ func (c Claims) ValidateWithLeeway(e Expected, leeway time.Duration) error {
 		}
 	}
 
-	// validate using the e.Time, or time.Now if not provided
+	// validate using the e.Time, or time.Now if not provided.
 	validationTime := e.Time
 	if validationTime.IsZero() {
 		validationTime = time.Now()

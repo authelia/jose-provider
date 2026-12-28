@@ -254,6 +254,7 @@ func TestHPKEIntegratedEncrypterRejects(t *testing.T) {
 		encrypter, err := NewEncrypter("", valid, opts)
 		require.NoError(t, err)
 		opts.WithHeader(name, "AAAA")
+
 		_, err = encrypter.Encrypt([]byte("plaintext"))
 		assert.ErrorIs(t, err, ErrReservedHeaderParameter, "%s", name)
 	}

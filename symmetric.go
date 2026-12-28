@@ -40,7 +40,7 @@ const (
 	// OWASP recommended 600,000 in Dec 2022:
 	//	- https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2
 	defaultP2C = 600000
-	// Default salt size: 128 bits
+	// Default salt size: 128 bits.
 	defaultP2SSize = 16
 
 	// RFC 7518 Section 4.8.1.2 recommends a count of at least 1000.
@@ -143,9 +143,9 @@ func (b *decryptBudget) spendPBES2(headers rawHeader) error {
 }
 
 type symmetricKeyCipher struct {
-	key []byte // Pre-shared content-encryption key
-	p2c int    // PBES2 Count
-	p2s []byte // PBES2 Salt Input
+	key []byte // Pre-shared content-encryption key.
+	p2c int    // PBES2 Count.
+	p2s []byte // PBES2 Salt Input.
 }
 
 type symmetricMac struct {
@@ -255,6 +255,7 @@ func (ctx *symmetricKeyCipher) checkKeySize(alg KeyAlgorithm) error {
 
 func getRandomSalt(size int) ([]byte, error) {
 	salt := make([]byte, size)
+
 	_, err := io.ReadFull(randReader, salt)
 	if err != nil {
 		return nil, err
@@ -286,7 +287,7 @@ func newSymmetricRecipient(keyAlg KeyAlgorithm, key []byte) (recipientKeyInfo, e
 }
 
 func newSymmetricSigner(sigAlg SignatureAlgorithm, key []byte) (recipientSigInfo, error) {
-	// Verify that key management algorithm is supported by this encrypter
+	// Verify that key management algorithm is supported by this encrypter.
 	switch sigAlg {
 	case HS256, HS384, HS512:
 	default:
@@ -303,6 +304,7 @@ func newSymmetricSigner(sigAlg SignatureAlgorithm, key []byte) (recipientSigInfo
 
 func (ctx randomKeyGenerator) genKey() ([]byte, rawHeader, error) {
 	key := make([]byte, ctx.size)
+
 	_, err := io.ReadFull(randReader, key)
 	if err != nil {
 		return nil, rawHeader{}, err
@@ -318,6 +320,7 @@ func (ctx randomKeyGenerator) keySize() int {
 func (ctx staticKeyGenerator) genKey() ([]byte, rawHeader, error) {
 	cek := make([]byte, len(ctx.key))
 	copy(cek, ctx.key)
+
 	return cek, rawHeader{}, nil
 }
 
@@ -325,7 +328,7 @@ func (ctx staticKeyGenerator) keySize() int {
 	return len(ctx.key)
 }
 
-// Get key size for this cipher
+// Get key size for this cipher.
 func (ctx aeadContentCipher) keySize() int {
 	return ctx.keyBytes
 }
@@ -337,6 +340,7 @@ func (ctx aeadContentCipher) encrypt(key, aad, pt []byte) (*aeadParts, error) {
 	}
 
 	iv := make([]byte, aead.NonceSize())
+
 	_, err = io.ReadFull(randReader, iv)
 	if err != nil {
 		return nil, err
@@ -428,6 +432,7 @@ func (ctx *symmetricKeyCipher) encryptKey(cek []byte, alg KeyAlgorithm) (recipie
 		salt := bytes.Join([][]byte{[]byte(alg), p2s}, []byte{0x00})
 
 		keyLen, h := getPbkdf2Params(alg)
+
 		key, err := pbkdf2.Key(h, string(ctx.key), salt, p2c, keyLen)
 		if err != nil {
 			return recipientInfo{}, err
@@ -496,6 +501,7 @@ func (ctx *symmetricKeyCipher) decryptKey(headers rawHeader, recipient *recipien
 		if err != nil {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid IV: %v", err)
 		}
+
 		tag, err := headers.getTag()
 		if err != nil {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid tag: %v", err)
@@ -523,6 +529,7 @@ func (ctx *symmetricKeyCipher) decryptKey(headers rawHeader, recipient *recipien
 		if err != nil {
 			return nil, err
 		}
+
 		return cek, nil
 	case PBES2_HS256_A128KW, PBES2_HS384_A192KW, PBES2_HS512_A256KW:
 		p2s, err := headers.getP2S()
@@ -559,6 +566,7 @@ func (ctx *symmetricKeyCipher) decryptKey(headers rawHeader, recipient *recipien
 		salt := bytes.Join([][]byte{[]byte(alg), p2s.bytes()}, []byte{0x00})
 
 		keyLen, h := getPbkdf2Params(alg)
+
 		key, err := pbkdf2.Key(h, string(ctx.key), salt, p2c, keyLen)
 		if err != nil {
 			return nil, err
@@ -573,6 +581,7 @@ func (ctx *symmetricKeyCipher) decryptKey(headers rawHeader, recipient *recipien
 		if err != nil {
 			return nil, err
 		}
+
 		return cek, nil
 	}
 
@@ -617,16 +626,19 @@ func (ctx symmetricMac) hmac(payload []byte, alg SignatureAlgorithm) ([]byte, er
 		if len(ctx.key)*8 < 256 {
 			return nil, ErrInvalidKeySize
 		}
+
 		hash = sha256.New
 	case HS384:
 		if len(ctx.key)*8 < 384 {
 			return nil, ErrInvalidKeySize
 		}
+
 		hash = sha512.New384
 	case HS512:
 		if len(ctx.key)*8 < 512 {
 			return nil, ErrInvalidKeySize
 		}
+
 		hash = sha512.New
 	default:
 		return nil, ErrUnsupportedAlgorithm
@@ -635,5 +647,6 @@ func (ctx symmetricMac) hmac(payload []byte, alg SignatureAlgorithm) ([]byte, er
 	hmac := hmac.New(hash, ctx.key)
 
 	_, _ = hmac.Write(payload)
+
 	return hmac.Sum(nil), nil
 }

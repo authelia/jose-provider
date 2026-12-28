@@ -28,7 +28,7 @@ var allContentEncryption = []jose.ContentEncryption{
 	jose.A128GCM, jose.A192GCM, jose.A256GCM,
 }
 
-// FuzzJWEParse checks we don't panic on parsing or re-serializing the encrypted message
+// FuzzJWEParse checks we don't panic on parsing or re-serializing the encrypted message.
 func FuzzJWEParse(f *testing.F) {
 	f.Add("!.AAAA.AAAA.AAAA.AAAA")
 	f.Add("")
@@ -73,11 +73,13 @@ func FuzzJWEParse(f *testing.F) {
 			_, _ = enc.CompactSerialize()
 			_ = enc.GetAuthData()
 		}
+
 		enc, err = jose.ParseEncryptedCompact(data, allKeyAlgorithms, allContentEncryption)
 		if err == nil {
 			enc.FullSerialize()
 			_, _ = enc.CompactSerialize()
 		}
+
 		enc, err = jose.ParseEncryptedJSON(data, allKeyAlgorithms, allContentEncryption)
 		if err == nil {
 			enc.FullSerialize()

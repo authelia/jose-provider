@@ -24,19 +24,19 @@ import (
 	"authelia.com/provider/jose/internal/json"
 )
 
-// A generic RSA-based encrypter/verifier
+// A generic RSA-based encrypter/verifier.
 type rsaEncrypterVerifier struct {
 	publicKey *rsa.PublicKey
 	limits    Limits
 }
 
-// A generic RSA-based decrypter/signer
+// A generic RSA-based decrypter/signer.
 type rsaDecrypterSigner struct {
 	privateKey *rsa.PrivateKey
 	limits     Limits
 }
 
-// A generic EC-based encrypter/verifier
+// A generic EC-based encrypter/verifier.
 type ecEncrypterVerifier struct {
 	publicKey *ecdsa.PublicKey
 
@@ -51,7 +51,7 @@ type edEncrypterVerifier struct {
 	publicKey ed25519.PublicKey
 }
 
-// A key generator for ECDH-ES
+// A key generator for ECDH-ES.
 type ecKeyGenerator struct {
 	size      int
 	algID     string
@@ -60,7 +60,7 @@ type ecKeyGenerator struct {
 	publicKey *ecdsa.PublicKey
 }
 
-// A generic EC-based decrypter/signer
+// A generic EC-based decrypter/signer.
 type ecDecrypterSigner struct {
 	privateKey *ecdsa.PrivateKey
 }
@@ -95,7 +95,7 @@ func checkRSAPrivateKey(privateKey *rsa.PrivateKey, limits Limits) error {
 
 // newRSARecipient creates recipientKeyInfo based on the given key.
 func newRSARecipient(keyAlg KeyAlgorithm, publicKey *rsa.PublicKey, limits Limits) (recipientKeyInfo, error) {
-	// Verify that key management algorithm is supported by this encrypter
+	// Verify that key management algorithm is supported by this encrypter.
 	switch keyAlg {
 	case RSA1_5, RSA_OAEP, RSA_OAEP_256, RSA_OAEP_384, RSA_OAEP_512:
 	default:
@@ -121,7 +121,7 @@ func newRSARecipient(keyAlg KeyAlgorithm, publicKey *rsa.PublicKey, limits Limit
 
 // newRSASigner creates a recipientSigInfo based on the given key.
 func newRSASigner(sigAlg SignatureAlgorithm, privateKey *rsa.PrivateKey, limits Limits) (recipientSigInfo, error) {
-	// Verify that key management algorithm is supported by this encrypter
+	// Verify that key management algorithm is supported by this encrypter.
 	switch sigAlg {
 	case RS256, RS384, RS512, PS256, PS384, PS512:
 	default:
@@ -188,7 +188,7 @@ func newEd25519Signer(sigAlg SignatureAlgorithm, privateKey ed25519.PrivateKey) 
 
 // newECDHRecipient creates recipientKeyInfo based on the given key.
 func newECDHRecipient(keyAlg KeyAlgorithm, publicKey *ecdsa.PublicKey) (recipientKeyInfo, error) {
-	// Verify that key management algorithm is supported by this encrypter
+	// Verify that key management algorithm is supported by this encrypter.
 	switch keyAlg {
 	case ECDH_ES, ECDH_ES_A128KW, ECDH_ES_A192KW, ECDH_ES_A256KW:
 	default:
@@ -213,7 +213,7 @@ func newECDHRecipient(keyAlg KeyAlgorithm, publicKey *ecdsa.PublicKey) (recipien
 
 // newECDSASigner creates a recipientSigInfo based on the given key.
 func newECDSASigner(sigAlg SignatureAlgorithm, privateKey *ecdsa.PrivateKey) (recipientSigInfo, error) {
-	// Verify that key management algorithm is supported by this encrypter
+	// Verify that key management algorithm is supported by this encrypter.
 	switch sigAlg {
 	case ES256, ES384, ES512:
 	default:
@@ -330,23 +330,23 @@ func (ctx rsaDecrypterSigner) decrypt(jek []byte, alg KeyAlgorithm, generator ke
 
 		return cek, nil
 	case RSA_OAEP:
-		// Use rand.Reader for RSA blinding
+		// Use rand.Reader for RSA blinding.
 		return rsa.DecryptOAEP(sha1.New(), rand.Reader, ctx.privateKey, jek, []byte{})
 	case RSA_OAEP_256:
-		// Use rand.Reader for RSA blinding
+		// Use rand.Reader for RSA blinding.
 		return rsa.DecryptOAEP(sha256.New(), rand.Reader, ctx.privateKey, jek, []byte{})
 	case RSA_OAEP_384:
-		// Use rand.Reader for RSA blinding
+		// Use rand.Reader for RSA blinding.
 		return rsa.DecryptOAEP(sha512.New384(), rand.Reader, ctx.privateKey, jek, []byte{})
 	case RSA_OAEP_512:
-		// Use rand.Reader for RSA blinding
+		// Use rand.Reader for RSA blinding.
 		return rsa.DecryptOAEP(sha512.New(), rand.Reader, ctx.privateKey, jek, []byte{})
 	}
 
 	return nil, ErrUnsupportedAlgorithm
 }
 
-// Sign the given payload
+// Sign the given payload.
 func (ctx rsaDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm) (Signature, error) {
 	if err := checkRSAPrivateKey(ctx.privateKey, ctx.limits); err != nil {
 		return Signature{}, err
@@ -367,12 +367,14 @@ func (ctx rsaDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm
 
 	hasher := hash.New()
 
-	// According to documentation, Write() on hash never fails
+	// According to documentation, Write() on hash never fails.
 	_, _ = hasher.Write(payload)
 	hashed := hasher.Sum(nil)
 
-	var out []byte
-	var err error
+	var (
+		out []byte
+		err error
+	)
 
 	switch alg {
 	case RS256, RS384, RS512:
@@ -396,7 +398,7 @@ func (ctx rsaDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm
 	}, nil
 }
 
-// Verify the given payload
+// Verify the given payload.
 func (ctx rsaEncrypterVerifier) verifyPayload(payload []byte, signature []byte, alg SignatureAlgorithm) error {
 	if err := checkRSAPublicKey(ctx.publicKey, ctx.limits); err != nil {
 		return err
@@ -417,7 +419,7 @@ func (ctx rsaEncrypterVerifier) verifyPayload(payload []byte, signature []byte, 
 
 	hasher := hash.New()
 
-	// According to documentation, Write() on hash never fails
+	// According to documentation, Write() on hash never fails.
 	_, _ = hasher.Write(payload)
 	hashed := hasher.Sum(nil)
 
@@ -492,12 +494,12 @@ func ecdhESEncryptKey(cek []byte, alg KeyAlgorithm, newGenerator func(algID stri
 	}, nil
 }
 
-// Get key size for EC key generator
+// Get key size for EC key generator.
 func (ctx ecKeyGenerator) keySize() int {
 	return ctx.size
 }
 
-// Get a content encryption key for ECDH-ES
+// Get a content encryption key for ECDH-ES.
 func (ctx ecKeyGenerator) genKey() ([]byte, rawHeader, error) {
 	priv, err := ecdsa.GenerateKey(ctx.publicKey.Curve, randReader)
 	if err != nil {
@@ -550,6 +552,7 @@ func (ctx ecDecrypterSigner) decryptKey(headers rawHeader, recipient *recipientI
 	if err != nil {
 		return nil, errors.New("go-jose/go-jose: invalid epk header")
 	}
+
 	if epk == nil {
 		return nil, errors.New("go-jose/go-jose: missing epk header")
 	}
@@ -578,6 +581,7 @@ func ecdhESDecryptKey(headers rawHeader, recipient *recipientInfo, generator key
 	if err != nil {
 		return nil, errors.New("go-jose/go-jose: invalid apu header")
 	}
+
 	apvData, err := headers.getAPV()
 	if err != nil {
 		return nil, errors.New("go-jose/go-jose: invalid apv header")
@@ -654,6 +658,7 @@ func (ctx edEncrypterVerifier) verifyPayload(payload []byte, signature []byte, a
 	if !ok {
 		return errors.New("go-jose/go-jose: ed25519 signature failed to verify")
 	}
+
 	return nil
 }
 
@@ -687,7 +692,7 @@ func (ctx ecDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm)
 
 	hasher := hash.New()
 
-	// According to documentation, Write() on hash never fails
+	// According to documentation, Write() on hash never fails.
 	_, _ = hasher.Write(payload)
 	hashed := hasher.Sum(nil)
 
@@ -717,7 +722,7 @@ func (ctx ecDecrypterSigner) signPayload(payload []byte, alg SignatureAlgorithm)
 	}, nil
 }
 
-// Verify the given payload
+// Verify the given payload.
 func (ctx ecEncrypterVerifier) verifyPayload(payload []byte, signature []byte, alg SignatureAlgorithm) error {
 	curve, hash, ok := ecdsaAlgCurve(alg)
 	if !ok {
@@ -744,7 +749,7 @@ func (ctx ecEncrypterVerifier) verifyPayload(payload []byte, signature []byte, a
 
 	hasher := hash.New()
 
-	// According to documentation, Write() on hash never fails
+	// According to documentation, Write() on hash never fails.
 	_, _ = hasher.Write(payload)
 	hashed := hasher.Sum(nil)
 

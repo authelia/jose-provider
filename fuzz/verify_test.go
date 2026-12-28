@@ -227,6 +227,7 @@ func FuzzJWKParse(f *testing.F) {
 				_ = k.Public()
 				_, _ = k.Thumbprint(crypto.SHA256)
 			}
+
 			_ = set.Key("")
 		}
 

@@ -145,6 +145,7 @@ func TestBuilderSignedAndEncrypted(t *testing.T) {
 		[]jose.ContentEncryption{jose.A128CBC_HS256},
 		[]jose.SignatureAlgorithm{jose.RS256})
 	require.NoError(t, err, "Error parsing signed-then-encrypted token.")
+
 	if nested, err := jwt1Deserialized.Decrypt(encryptionKey); assert.NoError(t, err, "Error decrypting signed-then-encrypted token.") {
 		out := &testClaims{}
 		assert.NoError(t, nested.Claims(&testPrivRSAKey1.PublicKey, out))
@@ -152,6 +153,7 @@ func TestBuilderSignedAndEncrypted(t *testing.T) {
 	}
 
 	b := SignedAndEncrypted(rsaSigner, encrypter).Claims(&testClaims{"foo"})
+
 	tok1, err := b.Serialize()
 	if assert.NoError(t, err) {
 		jwt, err := ParseSignedAndEncrypted(
@@ -185,6 +187,7 @@ func TestBuilderSignedAndEncrypted(t *testing.T) {
 				},
 			}}
 			assert.Equal(t, expected, jwe.Headers)
+
 			if jws, err := jwe.Decrypt(encryptionKey); assert.NoError(t, err) {
 				expected := []jose.Header{{
 					Algorithm: string(jose.RS256),
@@ -193,6 +196,7 @@ func TestBuilderSignedAndEncrypted(t *testing.T) {
 					},
 				}}
 				assert.Equal(t, expected, jws.Headers)
+
 				out := &testClaims{}
 				assert.NoError(t, jws.Claims(&testPrivRSAKey1.PublicKey, out))
 				assert.Equal(t, testClaims{"foo"}, *out)
@@ -235,6 +239,7 @@ func TestBuilderHeadersSigner(t *testing.T) {
 			keyIDBytes := make([]byte, 20)
 			_, err := io.ReadFull(rand.Reader, keyIDBytes)
 			require.NoError(t, err, "failed to read random bytes")
+
 			keyID := hex.EncodeToString(keyIDBytes)
 
 			wantKeyIDs[j] = keyID
@@ -254,18 +259,22 @@ func TestBuilderHeadersSigner(t *testing.T) {
 		}
 
 		var token string
+
 		token, err = Signed(signer).Claims(tc.Claims).Serialize()
 		if !assert.NoError(t, err, "case %d: failed to create token", i) {
 			continue
 		}
+
 		jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{jose.RS256})
 		if !assert.NoError(t, err, "case %d: parse signed", i) {
 			continue
 		}
+
 		gotKeyIDs := make([]string, len(jws.Signatures))
 		for i, sig := range jws.Signatures {
 			gotKeyIDs[i] = sig.Header.KeyID
 		}
+
 		sort.Strings(wantKeyIDs)
 		sort.Strings(gotKeyIDs)
 		assert.Equal(t, wantKeyIDs, gotKeyIDs, "case %d: wanted=%q got=%q", i, wantKeyIDs, gotKeyIDs)
@@ -279,6 +288,7 @@ func TestBuilderHeadersEncrypter(t *testing.T) {
 	keyIDBytes := make([]byte, 20)
 	_, err := io.ReadFull(rand.Reader, keyIDBytes)
 	require.NoError(t, err, "failed to read random bytes")
+
 	keyID := hex.EncodeToString(keyIDBytes)
 
 	wantKeyID := keyID
@@ -691,6 +701,7 @@ func BenchmarkSignedSerializeRSA(b *testing.B) {
 	tb := Signed(rsaSigner).Claims(sampleClaims)
 
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		if _, err := tb.Serialize(); err != nil {
 			b.Fatal(err)
@@ -702,6 +713,7 @@ func BenchmarkSignedSerializeSHA(b *testing.B) {
 	tb := Signed(hmacSigner).Claims(sampleClaims)
 
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		if _, err := tb.Serialize(); err != nil {
 			b.Fatal(err)
@@ -714,13 +726,16 @@ func mustUnmarshalRSA(data string) *rsa.PrivateKey {
 	if block == nil {
 		panic("failed to decode PEM data")
 	}
+
 	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
 		panic("failed to parse RSA key: " + err.Error())
 	}
+
 	if key, ok := key.(*rsa.PrivateKey); ok {
 		return key
 	}
+
 	panic("key is not of type *rsa.PrivateKey")
 }
 

@@ -163,6 +163,7 @@ func sign(args []string) error {
 	}
 
 	alg := jose.SignatureAlgorithm(*signAlgFlag)
+
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: signingKey}, nil)
 	if err != nil {
 		return fmt.Errorf("unable to make signer: %w", err)

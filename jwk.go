@@ -58,7 +58,7 @@ type rawJSONWebKey struct {
 	Dp *byteBuffer `json:"dp,omitempty"`
 	Dq *byteBuffer `json:"dq,omitempty"`
 	Qi *byteBuffer `json:"qi,omitempty"`
-	// Certificates
+	// Certificates.
 	X5c       []string `json:"x5c,omitempty"`
 	X5u       string   `json:"x5u,omitempty"`
 	X5tSHA1   string   `json:"x5t,omitempty"`
@@ -120,8 +120,10 @@ func MarshalJSONWebKey(key JSONWebKey, opts ...Option) ([]byte, error) {
 }
 
 func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
-	var raw *rawJSONWebKey
-	var err error
+	var (
+		raw *rawJSONWebKey
+		err error
+	)
 
 	switch key := k.Key.(type) {
 	case ed25519.PublicKey:
@@ -147,6 +149,7 @@ func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 		if raw, ok, err = mldsaRawJWK(k.Key); !ok {
 			raw, ok, err = hpkeRawJWK(&k)
 		}
+
 		if !ok {
 			return nil, fmt.Errorf("go-jose/go-jose: unknown key type '%s'", reflect.TypeOf(key))
 		}
@@ -192,16 +195,20 @@ func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 
 	x5tSHA1Len := len(k.CertificateThumbprintSHA1)
 	x5tSHA256Len := len(k.CertificateThumbprintSHA256)
+
 	if x5tSHA1Len > 0 {
 		if x5tSHA1Len != sha1.Size {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid SHA-1 thumbprint (must be %d bytes, not %d)", sha1.Size, x5tSHA1Len)
 		}
+
 		raw.X5tSHA1 = base64.RawURLEncoding.EncodeToString(k.CertificateThumbprintSHA1)
 	}
+
 	if x5tSHA256Len > 0 {
 		if x5tSHA256Len != sha256.Size {
 			return nil, fmt.Errorf("go-jose/go-jose: invalid SHA-256 thumbprint (must be %d bytes, not %d)", sha256.Size, x5tSHA256Len)
 		}
+
 		raw.X5tSHA256 = base64.RawURLEncoding.EncodeToString(k.CertificateThumbprintSHA256)
 	}
 
@@ -216,6 +223,7 @@ func (k JSONWebKey) marshalJSON(limits Limits) ([]byte, error) {
 		if len(k.CertificateThumbprintSHA1) > 0 && !bytes.Equal(k.CertificateThumbprintSHA1, expectedSHA1[:]) {
 			return nil, errors.New("go-jose/go-jose: invalid SHA-1 thumbprint, does not match cert chain")
 		}
+
 		if len(k.CertificateThumbprintSHA256) > 0 && !bytes.Equal(k.CertificateThumbprintSHA256, expectedSHA256[:]) {
 			return nil, errors.New("go-jose/go-jose: invalid or SHA-256 thumbprint, does not match cert chain")
 		}
@@ -266,6 +274,7 @@ var errPrivateKey = errors.New("go-jose/go-jose: JWK contains private parameters
 // unsupported whether or not it appears to have private key material.
 func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits) (err error) {
 	var raw rawJSONWebKey
+
 	err = json.Unmarshal(data, &raw)
 	if err != nil {
 		return err
@@ -294,9 +303,11 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 		return fmt.Errorf("go-jose/go-jose: invalid x5c field: %w", err)
 	}
 
-	var key any
-	var certPub any
-	var keyPub any
+	var (
+		key     any
+		certPub any
+		keyPub  any
+	)
 
 	if len(certs) > 0 {
 		// We need to check that leaf public key matches the key embedded in this
@@ -315,12 +326,14 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 			if err != nil {
 				return err
 			}
+
 			keyPub = key.(*ecdsa.PrivateKey).Public()
 		} else {
 			key, err = raw.ecPublicKey()
 			if err != nil {
 				return err
 			}
+
 			keyPub = key
 		}
 	case "RSA":
@@ -329,18 +342,21 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 			if err != nil {
 				return err
 			}
+
 			keyPub = key.(*rsa.PrivateKey).Public()
 		} else {
 			key, err = raw.rsaPublicKey(limits)
 			if err != nil {
 				return err
 			}
+
 			keyPub = key
 		}
 	case "oct":
 		if len(certs) > 0 {
 			return errors.New("go-jose/go-jose: invalid JWK, found 'oct' (symmetric) key with cert chain")
 		}
+
 		key, err = raw.symmetricKey()
 		if err != nil {
 			return err
@@ -358,12 +374,14 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 				if err != nil {
 					return err
 				}
+
 				keyPub = key.(ed25519.PrivateKey).Public()
 			} else {
 				key, err = raw.edPublicKey()
 				if err != nil {
 					return err
 				}
+
 				keyPub = key
 			}
 		case crvX25519:
@@ -372,12 +390,14 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 				if err != nil {
 					return err
 				}
+
 				keyPub = key.(*ecdh.PrivateKey).PublicKey()
 			} else {
 				key, err = raw.x25519PublicKey()
 				if err != nil {
 					return err
 				}
+
 				keyPub = key
 			}
 		}
@@ -387,15 +407,17 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 			if len(certs) > 0 {
 				return errors.New("go-jose/go-jose: invalid JWK, an HPKE key cannot have a certificate chain")
 			}
+
 			key, err = hpkeParseJWK(&raw)
 		} else {
 			key, err = mldsaParseJWK(&raw, certPub)
 		}
+
 		if err != nil {
 			return err
 		}
 	case "":
-		// kty MUST be present
+		// kty MUST be present.
 		return fmt.Errorf("go-jose/go-jose: missing json web key type")
 	}
 
@@ -434,8 +456,8 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 		hx, err := hex.DecodeString(string(x5tSHA1bytes))
 		if err != nil {
 			return fmt.Errorf("go-jose/go-jose: invalid JWK, unable to hex decode x5t: %v", err)
-
 		}
+
 		x5tSHA1bytes = hx
 	}
 
@@ -451,6 +473,7 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 		if err != nil {
 			return fmt.Errorf("go-jose/go-jose: invalid JWK, unable to hex decode x5t#S256: %v", err)
 		}
+
 		x5tSHA256bytes = hx256
 	}
 
@@ -458,9 +481,11 @@ func (k *JSONWebKey) unmarshalJSON(data []byte, allowPrivate bool, limits Limits
 
 	x5tSHA1Len := len(k.CertificateThumbprintSHA1)
 	x5tSHA256Len := len(k.CertificateThumbprintSHA256)
+
 	if x5tSHA1Len > 0 && x5tSHA1Len != sha1.Size {
 		return errors.New("go-jose/go-jose: invalid JWK, x5t header is of incorrect size")
 	}
+
 	if x5tSHA256Len > 0 && x5tSHA256Len != sha256.Size {
 		return errors.New("go-jose/go-jose: invalid JWK, x5t#S256 header is of incorrect size")
 	}
@@ -710,6 +735,7 @@ func checkPublicJWK(data []byte) error {
 // of JSONWebKeys.
 func (s *JSONWebKeySet) Key(kid string) []JSONWebKey {
 	var keys []JSONWebKey
+
 	for _, key := range s.Keys {
 		if key.KeyID == kid {
 			keys = append(keys, key)
@@ -800,8 +826,11 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash, opts ...Option) ([]byte, error
 		return nil, fmt.Errorf("go-jose/go-jose: nil key of type '%s'", value.Type())
 	}
 
-	var input string
-	var err error
+	var (
+		input string
+		err   error
+	)
+
 	switch key := k.Key.(type) {
 	case ed25519.PublicKey:
 		input, err = edThumbprintInput(key)
@@ -851,6 +880,7 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash, opts ...Option) ([]byte, error
 		if input, ok, err = mldsaThumbprintInput(k.Key); !ok {
 			input, ok, err = hpkeThumbprintInput(k)
 		}
+
 		if !ok {
 			return nil, fmt.Errorf("go-jose/go-jose: unknown key type '%s'", reflect.TypeOf(key))
 		}
@@ -862,6 +892,7 @@ func (k *JSONWebKey) Thumbprint(hash crypto.Hash, opts ...Option) ([]byte, error
 
 	h := hash.New()
 	_, _ = h.Write([]byte(input))
+
 	return h.Sum(nil), nil
 }
 
@@ -895,41 +926,50 @@ func (k *JSONWebKey) Public() JSONWebKey {
 			return JSONWebKey{}
 		}
 	}
+
 	if k.IsPublic() {
 		return *k
 	}
+
 	ret := *k
 	switch key := k.Key.(type) {
 	case *ecdsa.PrivateKey:
 		if key == nil {
-			return JSONWebKey{} // returning invalid key
+			return JSONWebKey{} // returning invalid key.
 		}
+
 		ret.Key = key.Public()
 	case *rsa.PrivateKey:
 		if key == nil {
-			return JSONWebKey{} // returning invalid key
+			return JSONWebKey{} // returning invalid key.
 		}
+
 		ret.Key = key.Public()
 	case ed25519.PrivateKey:
 		if len(key) != ed25519.PrivateKeySize {
-			return JSONWebKey{} // returning invalid key
+			return JSONWebKey{} // returning invalid key.
 		}
+
 		ret.Key = key.Public()
 	case *ecdh.PrivateKey:
 		if validateX25519PrivateKey(key) != nil {
-			return JSONWebKey{} // returning invalid key
+			return JSONWebKey{} // returning invalid key.
 		}
+
 		ret.Key = key.PublicKey()
 	case hpke.PrivateKey:
 		ret.Key = key.PublicKey()
 	default:
 		pub, ok := mldsaPublicOf(k.Key)
 		if !ok {
-			return JSONWebKey{} // returning invalid key
+			return JSONWebKey{} // returning invalid key.
 		}
+
 		ret.Key = pub
 	}
+
 	ret.KeyOps = publicKeyOps(k.KeyOps)
+
 	return ret
 }
 
@@ -967,11 +1007,13 @@ func (k *JSONWebKey) Valid(opts ...Option) bool {
 	if k.Key == nil {
 		return false
 	}
+
 	switch key := k.Key.(type) {
 	case *ecdsa.PublicKey:
 		if key == nil || key.Curve == nil || key.X == nil || key.Y == nil {
 			return false
 		}
+
 		if _, err := key.ECDH(); err != nil {
 			return false
 		}
@@ -979,6 +1021,7 @@ func (k *JSONWebKey) Valid(opts ...Option) bool {
 		if key == nil || key.Curve == nil || key.X == nil || key.Y == nil || key.D == nil {
 			return false
 		}
+
 		if !ecPrivateKeyMatches(key) {
 			return false
 		}
@@ -994,6 +1037,7 @@ func (k *JSONWebKey) Valid(opts ...Option) bool {
 		if key == nil || key.N == nil || key.N.Sign() <= 0 || !validRSAExponent(key.E) || limits.checkRSAModulus(key.N) != nil || key.D == nil || len(key.Primes) < 2 || slices.Contains(key.Primes, nil) {
 			return false
 		}
+
 		if checkRSAPrivateParameters(key, limits) != nil {
 			return false
 		}
@@ -1009,9 +1053,12 @@ func (k *JSONWebKey) Valid(opts ...Option) bool {
 		if _, ok, err := hpkeJWKPublic(k); ok {
 			return err == nil
 		}
+
 		_, ok := mldsaKeyInfo(k.Key)
+
 		return ok
 	}
+
 	return true
 }
 
@@ -1185,6 +1232,7 @@ func (key rawJSONWebKey) edPrivateKey() (ed25519.PrivateKey, error) {
 	if key.D == nil {
 		missing = append(missing, "D")
 	}
+
 	if key.X == nil {
 		missing = append(missing, "X")
 	}
@@ -1217,6 +1265,7 @@ func (key rawJSONWebKey) edPublicKey() (ed25519.PublicKey, error) {
 	if key.X == nil {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid Ed key, missing x value")
 	}
+
 	publicKey := key.X.bytes()
 
 	if err := validateEd25519PublicKey(publicKey); err != nil {
@@ -1231,18 +1280,23 @@ func (key rawJSONWebKey) rsaPrivateKey(limits Limits) (*rsa.PrivateKey, error) {
 	if key.N == nil {
 		missing = append(missing, "N")
 	}
+
 	if key.E == nil {
 		missing = append(missing, "E")
 	}
+
 	if key.D == nil {
 		missing = append(missing, "D")
 	}
+
 	if key.P == nil {
 		missing = append(missing, "P")
 	}
+
 	if key.Q == nil {
 		missing = append(missing, "Q")
 	}
+
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid RSA private key, missing %s value(s)", strings.Join(missing, ", "))
 	}
@@ -1417,9 +1471,11 @@ func (key rawJSONWebKey) ecPrivateKey() (*ecdsa.PrivateKey, error) {
 	if key.X == nil {
 		missing = append(missing, "X")
 	}
+
 	if key.Y == nil {
 		missing = append(missing, "Y")
 	}
+
 	if key.D == nil {
 		missing = append(missing, "D")
 	}
@@ -1524,10 +1580,12 @@ func ecPrivateKeyMatches(priv *ecdsa.PrivateKey) bool {
 func dSize(curve elliptic.Curve) int {
 	order := curve.Params().N
 	bitLen := order.BitLen()
+
 	size := bitLen / 8
 	if bitLen%8 != 0 {
 		size++
 	}
+
 	return size
 }
 
@@ -1547,6 +1605,7 @@ func (key rawJSONWebKey) symmetricKey() ([]byte, error) {
 	if key.K == nil || len(key.K.bytes()) == 0 {
 		return nil, fmt.Errorf("go-jose/go-jose: invalid OCT (symmetric) key, missing k value")
 	}
+
 	return key.K.bytes(), nil
 }
 

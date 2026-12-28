@@ -41,6 +41,7 @@ func TestMLDSAOpaqueRoundtrip(t *testing.T) {
 
 			joseSigner, err := jose.NewSigner(jose.SigningKey{Algorithm: tc.alg, Key: signer}, nil)
 			require.NoError(t, err, "NewSigner")
+
 			payload := []byte("Lorem ipsum dolor sit amet")
 			obj, err := joseSigner.Sign(payload)
 			require.NoError(t, err, "Sign")
@@ -84,6 +85,7 @@ func TestMLDSAOpaqueRejectsMismatchedAlg(t *testing.T) {
 
 func TestMLDSAOpaqueAlgsDoesNotPanic(t *testing.T) {
 	var nilPub *mldsa.PublicKey
+
 	zeroPub := new(mldsa.PublicKey)
 
 	for _, tc := range []struct {

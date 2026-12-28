@@ -56,13 +56,14 @@ func (obj JSONWebEncryption) GetAuthData() []byte {
 	if obj.aad != nil {
 		out := make([]byte, len(obj.aad))
 		copy(out, obj.aad)
+
 		return out
 	}
 
 	return nil
 }
 
-// Get the merged header values
+// Get the merged header values.
 func (obj JSONWebEncryption) mergedHeaders(recipient *recipientInfo) rawHeader {
 	out := rawHeader{}
 	out.merge(obj.protected)
@@ -213,6 +214,7 @@ func containsKeyAlgorithm(haystack []KeyAlgorithm, needle KeyAlgorithm) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -222,6 +224,7 @@ func containsContentEncryption(haystack []ContentEncryption, needle ContentEncry
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -275,6 +278,7 @@ func ParseEncryptedJSON(
 	}
 
 	var parsed rawJSONWebEncryption
+
 	err := json.Unmarshal([]byte(input), &parsed)
 	if err != nil {
 		return nil, err
@@ -309,6 +313,7 @@ func (parsed *rawJSONWebEncryption) sanitized(
 	if len(keyEncryptionAlgorithms) == 0 {
 		return nil, errors.New("go-jose/go-jose: no key algorithms provided")
 	}
+
 	if err := checkContentEncryptionAllowlist(keyEncryptionAlgorithms, contentEncryption); err != nil {
 		return nil, err
 	}
@@ -323,12 +328,13 @@ func (parsed *rawJSONWebEncryption) sanitized(
 		limits:      limits,
 	}
 
-	// Check that there is not a nonce in the unprotected headers
+	// Check that there is not a nonce in the unprotected headers.
 	if parsed.Unprotected != nil {
 		if nonce := parsed.Unprotected.getNonce(); nonce != "" {
 			return nil, ErrUnprotectedNonce
 		}
 	}
+
 	if parsed.Header != nil {
 		if nonce := parsed.Header.getNonce(); nonce != "" {
 			return nil, ErrUnprotectedNonce
@@ -357,7 +363,7 @@ func (parsed *rawJSONWebEncryption) sanitized(
 				return nil, err
 			}
 
-			// Check that there is not a nonce in the unprotected header
+			// Check that there is not a nonce in the unprotected header.
 			if parsed.Recipients[r].Header != nil && parsed.Recipients[r].Header.getNonce() != "" {
 				return nil, ErrUnprotectedNonce
 			}
@@ -378,26 +384,29 @@ func (parsed *rawJSONWebEncryption) sanitized(
 		if headers.getAlgorithm() == "" {
 			return nil, fmt.Errorf(`go-jose/go-jose: recipient %d: missing header "alg"`, i)
 		}
+
 		integrated := isIntegratedEncryption(headers.getAlgorithm())
 		if integrated {
 			if err := obj.checkIntegratedEncryption(headers, parsed); err != nil {
 				return nil, fmt.Errorf("go-jose/go-jose: recipient %d: %w", i, err)
 			}
 		}
+
 		enc := headers.getEncryption()
 		if enc == "" && !integrated {
 			return nil, fmt.Errorf(`go-jose/go-jose: recipient %d: missing header "enc"`, i)
 		}
+
 		if i == 0 {
 			encryption = enc
 		} else if enc != encryption {
 			return nil, fmt.Errorf(`go-jose/go-jose: recipient %d: header "enc" differs from recipient 0`, i)
 		}
+
 		err := validateAlgEnc(headers, keyEncryptionAlgorithms, contentEncryption)
 		if err != nil {
 			return nil, fmt.Errorf("go-jose/go-jose: recipient %d: %s", i, err)
 		}
-
 	}
 
 	if err := obj.checkCompression(); err != nil {
@@ -410,6 +419,7 @@ func (parsed *rawJSONWebEncryption) sanitized(
 			return nil, fmt.Errorf("go-jose/go-jose: protected header: %s", err)
 		}
 	}
+
 	if obj.unprotected != nil {
 		err := validateAlgEnc(*obj.unprotected, keyEncryptionAlgorithms, contentEncryption)
 		if err != nil {
@@ -435,12 +445,15 @@ func (parsed *rawJSONWebEncryption) sanitized(
 func validateAlgEnc(headers rawHeader, keyAlgorithms []KeyAlgorithm, contentEncryption []ContentEncryption) error {
 	alg := headers.getAlgorithm()
 	enc := headers.getEncryption()
+
 	if alg != "" && !containsKeyAlgorithm(keyAlgorithms, alg) {
 		return fmt.Errorf("unexpected key algorithm %q; expected %q", alg, keyAlgorithms)
 	}
+
 	if enc != "" && !containsContentEncryption(contentEncryption, enc) {
 		return fmt.Errorf("unexpected content encryption algorithm %q; expected %q", enc, contentEncryption)
 	}
+
 	return nil
 }
 
@@ -461,8 +474,10 @@ func ParseEncryptedCompact(
 	contentEncryption []ContentEncryption,
 	opts ...Option,
 ) (*JSONWebEncryption, error) {
-	var parts [5]string
-	var ok bool
+	var (
+		parts [5]string
+		ok    bool
+	)
 
 	if len(input) == 0 {
 		return nil, errEmptyInput
@@ -478,10 +493,11 @@ func ParseEncryptedCompact(
 			return nil, errors.New("go-jose/go-jose: compact JWE format must have five parts")
 		}
 	}
-	// Validate that the last part does not contain more dots
+	// Validate that the last part does not contain more dots.
 	if strings.ContainsRune(input, '.') {
 		return nil, errors.New("go-jose/go-jose: compact JWE format must have five parts")
 	}
+
 	parts[4] = input
 
 	rawProtected, err := base64URLDecode(parts[0])
@@ -580,7 +596,7 @@ func (obj JSONWebEncryption) FullSerialize() string {
 			raw.Recipients = append(raw.Recipients, info)
 		}
 	} else {
-		// Use flattened serialization
+		// Use flattened serialization.
 		raw.Header = obj.recipients[0].header
 		raw.EncryptedKey = newBuffer(obj.recipients[0].encryptedKey)
 	}

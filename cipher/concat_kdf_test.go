@@ -74,7 +74,7 @@ func TestCache(t *testing.T) {
 
 	outputs := [][]byte{}
 
-	// Read the same amount of data in different chunk sizes
+	// Read the same amount of data in different chunk sizes.
 	chunkSizes := []int{1, 2, 4, 8, 16, 32, 64, 128, 256, 512}
 
 	for _, c := range chunkSizes {
@@ -112,6 +112,7 @@ func benchmarkKDF(b *testing.B, total int) {
 
 	b.ResetTimer()
 	b.SetBytes(int64(total))
+
 	for i := 0; i < b.N; i++ {
 		_, _ = reader.Read(out)
 	}

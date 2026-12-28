@@ -36,31 +36,37 @@ func NewSigningKey(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, cry
 		if bits == 0 {
 			bits = jose.DefaultMinRSAModulusBits
 		}
+
 		if bits < jose.DefaultMinRSAModulusBits {
 			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or more is required", jose.DefaultMinRSAModulusBits)
 		}
+
 		if bits > jose.DefaultMaxRSAModulusBits {
 			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or less is required", jose.DefaultMaxRSAModulusBits)
 		}
 	}
+
 	switch alg {
 	case jose.ES256:
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
 			return nil, nil, err
 		}
+
 		return key.Public(), key, err
 	case jose.ES384:
 		key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 		if err != nil {
 			return nil, nil, err
 		}
+
 		return key.Public(), key, err
 	case jose.ES512:
 		key, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 		if err != nil {
 			return nil, nil, err
 		}
+
 		return key.Public(), key, err
 	case jose.EdDSA:
 		pub, key, err := ed25519.GenerateKey(rand.Reader)
@@ -70,11 +76,13 @@ func NewSigningKey(alg jose.SignatureAlgorithm, bits int) (crypto.PublicKey, cry
 		if err != nil {
 			return nil, nil, err
 		}
+
 		return key.Public(), key, err
 	default:
 		if pub, priv, ok, err := newMLDSASigningKey(alg, bits); ok {
 			return pub, priv, err
 		}
+
 		return nil, nil, fmt.Errorf("unknown algorithm %s for signing key", alg)
 	}
 }
@@ -89,25 +97,31 @@ func NewEncryptionKey(alg jose.KeyAlgorithm, bits int) (crypto.PublicKey, crypto
 		if bits == 0 {
 			bits = jose.DefaultMinRSAModulusBits
 		}
+
 		if bits < jose.DefaultMinRSAModulusBits {
 			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or more is required", jose.DefaultMinRSAModulusBits)
 		}
+
 		if bits > jose.DefaultMaxRSAModulusBits {
 			return nil, nil, fmt.Errorf("invalid key size for RSA key, %d or less is required", jose.DefaultMaxRSAModulusBits)
 		}
+
 		key, err := rsa.GenerateKey(rand.Reader, bits)
 		if err != nil {
 			return nil, nil, err
 		}
+
 		return key.Public(), key, err
 	case jose.ECDH_ES, jose.ECDH_ES_A128KW, jose.ECDH_ES_A192KW, jose.ECDH_ES_A256KW:
 		var crv elliptic.Curve
+
 		switch bits {
 		case 255:
 			key, err := ecdh.X25519().GenerateKey(rand.Reader)
 			if err != nil {
 				return nil, nil, err
 			}
+
 			return key.PublicKey(), key, nil
 		case 0, 256:
 			crv = elliptic.P256()
@@ -118,10 +132,12 @@ func NewEncryptionKey(alg jose.KeyAlgorithm, bits int) (crypto.PublicKey, crypto
 		default:
 			return nil, nil, errors.New("invalid elliptic curve key size, use one of 255 (X25519), 256, 384, or 521")
 		}
+
 		key, err := ecdsa.GenerateKey(crv, rand.Reader)
 		if err != nil {
 			return nil, nil, err
 		}
+
 		return key.Public(), key, err
 	default:
 		return nil, nil, fmt.Errorf("unknown algorithm %s for encryption key", alg)

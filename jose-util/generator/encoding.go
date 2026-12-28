@@ -20,13 +20,13 @@ func (r Base64Reader) Read(p []byte) (n int, err error) {
 
 	for i := 0; i < n; i++ {
 		switch p[i] {
-		// Map - to +
+		// Map - to +.
 		case 0x2D:
 			p[i] = 0x2B
-		// Map _ to /
+		// Map _ to /.
 		case 0x5F:
 			p[i] = 0x2F
-		// Strip =
+		// Strip =.
 		case 0x3D:
 			n = i
 			break

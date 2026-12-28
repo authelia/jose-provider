@@ -47,6 +47,7 @@ func NewNumericDate(t time.Time) *NumericDate {
 	// claims with sub-second accurancy and just round to the nearest
 	// second instead. Not convined sub-second accuracy is useful here.
 	out := NumericDate(t.Unix())
+
 	return &out
 }
 
@@ -112,8 +113,10 @@ func (s *Audience) UnmarshalJSON(b []byte) error {
 			if !ok {
 				return ErrUnmarshalAudience
 			}
+
 			a[i] = s
 		}
+
 		*s = a
 	default:
 		return ErrUnmarshalAudience
@@ -131,15 +134,17 @@ func (s Audience) MarshalJSON() ([]byte, error) {
 	if len(s) == 1 {
 		return json.Marshal(s[0])
 	}
+
 	return json.Marshal([]string(s))
 }
 
-// Contains checks whether a given string is included in the Audience
+// Contains checks whether a given string is included in the Audience.
 func (s Audience) Contains(v string) bool {
 	for _, a := range s {
 		if a == v {
 			return true
 		}
 	}
+
 	return false
 }

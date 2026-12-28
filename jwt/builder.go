@@ -150,6 +150,7 @@ func (b builder) claims(i any) builder {
 				err: err,
 			}
 		}
+
 		return b.merge(m)
 	default:
 		return builder{
@@ -178,6 +179,7 @@ func (b *builder) merge(m map[string]any) builder {
 	for k, v := range b.payload {
 		p[k] = v
 	}
+
 	for k, v := range m {
 		p[k] = v
 	}

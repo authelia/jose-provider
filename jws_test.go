@@ -102,29 +102,29 @@ func TestEmbeddedHMAC(t *testing.T) {
 }
 
 func TestCompactParseJWS(t *testing.T) {
-	// Should parse
+	// Should parse.
 	msg := "eyJhbGciOiJYWVoifQ.cGF5bG9hZA.c2lnbmF0dXJl"
 	_, err := ParseSigned(msg, []SignatureAlgorithm{SignatureAlgorithm("XYZ")})
 	assert.NoError(t, err, "Unable to parse valid message")
 
-	// Should parse (detached signature missing payload)
+	// Should parse (detached signature missing payload).
 	msg = "eyJhbGciOiJYWVoifQ..c2lnbmF0dXJl"
 	_, err = ParseSigned(msg, []SignatureAlgorithm{SignatureAlgorithm("XYZ")})
 	assert.NoError(t, err, "Unable to parse valid message")
 
-	// Messages that should fail to parse
+	// Messages that should fail to parse.
 	failures := []string{
-		// Not enough parts
+		// Not enough parts.
 		"eyJhbGciOiJYWVoifQ.cGF5bG9hZA",
-		// Invalid signature
+		// Invalid signature.
 		"eyJhbGciOiJYWVoifQ.cGF5bG9hZA.////",
-		// Invalid payload
+		// Invalid payload.
 		"eyJhbGciOiJYWVoifQ.////.c2lnbmF0dXJl",
-		// Invalid header
+		// Invalid header.
 		"////.eyJhbGciOiJYWVoifQ.c2lnbmF0dXJl",
-		// Invalid header
+		// Invalid header.
 		"cGF5bG9hZA.cGF5bG9hZA.c2lnbmF0dXJl",
-		// Too many parts
+		// Too many parts.
 		"eyJhbGciOiJYWVoifQ.cGF5bG9hZA.c2lnbmF0dXJl.....................................................",
 		"eyJhbGciOiJYWVoifQ.cGF5bG9hZA.c2lnbmF0dXJl.cGF5bG9hZA.cGF5bG9hZA.cGF5bG9hZA....................",
 	}
@@ -136,7 +136,7 @@ func TestCompactParseJWS(t *testing.T) {
 }
 
 func TestFullParseJWS(t *testing.T) {
-	// Messages that should succeed to parse
+	// Messages that should succeed to parse.
 	successes := []string{
 		`{
 		  "payload":"CUJD",
@@ -151,11 +151,11 @@ func TestFullParseJWS(t *testing.T) {
 		assert.NoError(t, err)
 	}
 
-	// Messages that should fail to parse
+	// Messages that should fail to parse.
 	failures := []string{
-		// Empty
+		// Empty.
 		"{}",
-		// Flattened member alongside signatures (RFC 7515 Section 7.2.2)
+		// Flattened member alongside signatures (RFC 7515 Section 7.2.2).
 		`{
 		  "header":{"alg":"XYZ"},
 		  "payload":"CUJD",
@@ -163,17 +163,17 @@ func TestFullParseJWS(t *testing.T) {
 			{"protected":"eyJhbGciOiJBQkMifQo","header":{"kid":"XYZ"},"signature":"CUJD"},
 			{"protected":"eyJhbGciOiJBQkMifQo","signature":"CUJD"}
 		  ]}`,
-		// Invalid JSON
+		// Invalid JSON.
 		"{XX",
-		// Invalid protected header
+		// Invalid protected header.
 		"{\"payload\":\"CUJD\",\"signatures\":[{\"protected\":\"CUJD\",\"header\":{\"kid\":\"XYZ\"},\"signature\":\"CUJD\"}]}",
-		// Invalid protected header
+		// Invalid protected header.
 		"{\"payload\":\"CUJD\",\"protected\":\"CUJD\",\"header\":{\"kid\":\"XYZ\"},\"signature\":\"CUJD\"}",
-		// Invalid protected header
+		// Invalid protected header.
 		"{\"payload\":\"CUJD\",\"signatures\":[{\"protected\":\"###\",\"header\":{\"kid\":\"XYZ\"},\"signature\":\"CUJD\"}]}",
-		// Invalid payload
+		// Invalid payload.
 		"{\"payload\":\"###\",\"signatures\":[{\"protected\":\"CUJD\",\"header\":{\"kid\":\"XYZ\"},\"signature\":\"CUJD\"}]}",
-		// Invalid payload
+		// Invalid payload.
 		"{\"payload\":\"CUJD\",\"signatures\":[{\"protected\":\"e30\",\"header\":{\"kid\":\"XYZ\"},\"signature\":\"###\"}]}",
 	}
 
@@ -184,9 +184,9 @@ func TestFullParseJWS(t *testing.T) {
 }
 
 func TestRejectUnprotectedJWSNonce(t *testing.T) {
-	// No need to test compact, since that's always protected
+	// No need to test compact, since that's always protected.
 
-	// Flattened JSON
+	// Flattened JSON.
 	input := `{
 		"header": { "nonce": "should-cause-an-error" },
 		"payload": "QUJD",
@@ -195,7 +195,7 @@ func TestRejectUnprotectedJWSNonce(t *testing.T) {
 	_, err := ParseSigned(input, []SignatureAlgorithm{SignatureAlgorithm("XYZ")})
 	assert.Same(t, ErrUnprotectedNonce, err, "Improper error for unprotected nonce")
 
-	// Full JSON
+	// Full JSON.
 	input = `{
 		"payload": "QUJD",
  		"signatures": [{
@@ -214,6 +214,7 @@ func TestParseSignedJSONDoesNotRewriteMemberNames(t *testing.T) {
 	require.NoError(t, err, "set alg")
 	protectedJSON, err := json.Marshal(protected)
 	require.NoError(t, err, "marshal protected")
+
 	protectedB64 := newBuffer(protectedJSON).base64()
 	payloadB64 := newBuffer(payload).base64()
 	signingInput := []byte(protectedB64 + "." + payloadB64)
@@ -222,6 +223,7 @@ func TestParseSignedJSONDoesNotRewriteMemberNames(t *testing.T) {
 
 	jwkJSON, err := json.Marshal(JSONWebKey{Key: &rsaTestKey.PublicKey})
 	require.NoError(t, err, "marshal jwk")
+
 	raw := `{"payload":"` + payloadB64 +
 		`","protected":"` + protectedB64 +
 		`","hea der":{"jwk":` + string(jwkJSON) +
@@ -230,6 +232,7 @@ func TestParseSignedJSONDoesNotRewriteMemberNames(t *testing.T) {
 
 	parsed, err := ParseSigned(raw, []SignatureAlgorithm{RS256})
 	require.NoError(t, err, "ParseSigned")
+
 	header := parsed.Signatures[0].Header
 	require.Nil(t, header.JSONWebKey, "ParseSigned exposed a JWK from a whitespace-mutated member name")
 	_, ok := header.ExtraHeaders[HeaderKey("url")]
@@ -264,7 +267,7 @@ func TestVerifyFlattenedWithIncludedUnprotectedKey(t *testing.T) {
 	assert.Equal(t, "foo\n", string(payload), "Payload was incorrect: '%s' should have been 'foo\\n'", string(payload))
 }
 
-// Test verification of a detached signature
+// Test verification of a detached signature.
 func TestDetachedVerifyJWS(t *testing.T) {
 	rsaPublicKey, err := x509.ParsePKIXPublicKey(fromBase64Bytes(`
 		MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3aLSGwbeX0ZA2Ha+EvELaIFGzO
@@ -285,12 +288,15 @@ func TestDetachedVerifyJWS(t *testing.T) {
 		if !assert.NoError(t, err, "unable to parse message msg=%v", msg) {
 			continue
 		}
+
 		payload := obj.payload
 		obj.payload = nil
+
 		err = obj.DetachedVerify(payload, rsaPublicKey)
 		if !assert.NoError(t, err, "unable to verify message msg=%v", msg) {
 			continue
 		}
+
 		idx, _, err := obj.DetachedVerifyMulti(payload, rsaPublicKey)
 		if idx != 0 || err != nil {
 			assert.Failf(t, "unexpected result", "unable to verify message msg=%v err=%v", msg, err)
@@ -302,7 +308,7 @@ func TestDetachedVerifyJWS(t *testing.T) {
 func TestVerifyFlattenedWithPrivateProtected(t *testing.T) {
 	// The protected field contains a Private Header Parameter name, per
 	// https://tools.ietf.org/html/draft-ietf-jose-json-web-signature-41#section-4
-	// Base64-decoded, it's '{"nonce":"8HIepUNFZUa-exKTrXVf4g"}'
+	// Base64-decoded, it's '{"nonce":"8HIepUNFZUa-exKTrXVf4g"}'.
 	input := `{"header":{"alg":"RS256","jwk":{"kty":"RSA","n":"7ixeydcbxxppzxrBphrW1atUiEZqTpiHDpI-79olav5XxAgWolHmVsJyxzoZXRxmtED8PF9-EICZWBGdSAL9ZTD0hLUCIsPcpdgT_LqNW3Sh2b2caPL2hbMF7vsXvnCGg9varpnHWuYTyRrCLUF9vM7ES-V3VCYTa7LcCSRm56Gg9r19qar43Z9kIKBBxpgt723v2cC4bmLmoAX2s217ou3uCpCXGLOeV_BesG4--Nl3pso1VhCfO85wEWjmW6lbv7Kg4d7Jdkv5DjDZfJ086fkEAYZVYGRpIgAvJBH3d3yKDCrSByUEud1bWuFjQBmMaeYOrVDXO_mbYg5PwUDMhw","e":"AQAB"}},"protected":"eyJub25jZSI6IjhISWVwVU5GWlVhLWV4S1RyWFZmNGcifQ","payload":"eyJjb250YWN0IjpbIm1haWx0bzpmb29AYmFyLmNvbSJdfQ","signature":"AyvVGMgXsQ1zTdXrZxE_gyO63pQgotL1KbI7gv6Wi8I7NRy0iAOkDAkWcTQT9pcCYApJ04lXfEDZfP5i0XgcFUm_6spxi5mFBZU-NemKcvK9dUiAbXvb4hB3GnaZtZiuVnMQUb_ku4DOaFFKbteA6gOYCnED_x7v0kAPHIYrQnvIa-KZ6pTajbV9348zgh9TL7NgGIIsTcMHd-Jatr4z1LQ0ubGa8tS300hoDhVzfoDQaEetYjCo1drR1RmdEN1SIzXdHOHfubjA3ZZRbrF_AJnNKpRRoIwzu1VayOhRmdy1qVSQZq_tENF4VrQFycEL7DhG7JLoXC4T2p1urwMlsw"}`
 
 	jws, err := ParseSigned(input, []SignatureAlgorithm{RS256})
@@ -312,11 +318,12 @@ func TestVerifyFlattenedWithPrivateProtected(t *testing.T) {
 	assert.NotNil(t, sig.Header.JSONWebKey, "No JWK in signature header.")
 	payload, err := jws.Verify(sig.Header.JSONWebKey)
 	assert.NoError(t, err, "Signature did not validate")
+
 	expected := "{\"contact\":[\"mailto:foo@bar.com\"]}"
 	assert.Equal(t, expected, string(payload), "Payload was incorrect: '%s' should have been '%s'", string(payload), expected)
 }
 
-// Test vectors generated with nimbus-jose-jwt
+// Test vectors generated with nimbus-jose-jwt.
 func TestSampleNimbusJWSMessagesRSA(t *testing.T) {
 	rsaPublicKey, err := x509.ParsePKIXPublicKey(fromBase64Bytes(`
 		MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3aLSGwbeX0ZA2Ha+EvELaIFGzO
@@ -343,24 +350,28 @@ func TestSampleNimbusJWSMessagesRSA(t *testing.T) {
 		if !assert.NoError(t, err, "unable to parse message msg=%v", msg) {
 			continue
 		}
+
 		payload, err := obj.Verify(rsaPublicKey)
 		if !assert.NoError(t, err, "unable to verify message msg=%v", msg) {
 			continue
 		}
+
 		assert.Equal(t, "Lorem ipsum dolor sit amet", string(payload), "payload is not what we expected for msg msg=%v", msg)
 	}
 }
 
-// Test vectors generated with nimbus-jose-jwt
+// Test vectors generated with nimbus-jose-jwt.
 func TestSampleNimbusJWSMessagesEC(t *testing.T) {
 	ecPublicKeyP256, err := x509.ParsePKIXPublicKey(fromBase64Bytes("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIg62jq6FyL1otEj9Up7S35BUrwGF9TVrAzrrY1rHUKZqYIGEg67u/imjgadVcr7y9Q32I0gB8W8FHqbqt696rA=="))
 	if err != nil {
 		panic(err)
 	}
+
 	ecPublicKeyP384, err := x509.ParsePKIXPublicKey(fromBase64Bytes("MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEPXsVlqCtN2oTY+F+hFZm3M0ldYpb7IeeJM5wYmT0k1RaqzBFDhDMNnYK5Q5x+OyssZrAtHgYDFw02AVJhhng/eHRp7mqmL/vI3wbxJtrLKYldIbBA+9fYBQcKeibjlu5"))
 	if err != nil {
 		panic(err)
 	}
+
 	ecPublicKeyP521, err := x509.ParsePKIXPublicKey(fromBase64Bytes("MIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQAa2w3MMJ5FWD6tSf68G+Wy5jIhWXOD3IA7pE5IC/myQzo1lWcD8KS57SM6nm4POtPcxyLmDhL7FLuh8DKoIZyvtAAdK8+tOQP7XXRlT2bkvzIuazp05It3TAPu00YzTIpKfDlc19Y1lvf7etrbFqhShD92B+hHmhT4ddrdbPCBDW8hvU="))
 	if err != nil {
 		panic(err)
@@ -379,10 +390,12 @@ func TestSampleNimbusJWSMessagesEC(t *testing.T) {
 		if !assert.NoError(t, err, "unable to parse message msg=%v", msg) {
 			continue
 		}
+
 		payload, err := obj.Verify(ecPublicKeys[i])
 		if !assert.NoError(t, err, "unable to verify message msg=%v", msg) {
 			continue
 		}
+
 		assert.Equal(t, "Lorem ipsum dolor sit amet", string(payload), "payload is not what we expected for msg msg=%v", msg)
 	}
 }
@@ -420,6 +433,7 @@ func TestErrorUnexpectedSignatureAlgorithmInProtected(t *testing.T) {
 
 	_, err := ParseSigned(msg, []SignatureAlgorithm{ES256})
 	require.Error(t, err, "was able to parse message with unexpected signature algorithm")
+
 	var errUnexpectedSigAlg *ErrUnexpectedSignatureAlgorithm
 	require.True(t, errors.As(err, &errUnexpectedSigAlg), "unexpected error type, should be UnsupportedAlgorithmError")
 	require.Equal(t, HS256, errUnexpectedSigAlg.Got)
@@ -441,6 +455,7 @@ func TestErrorUnexpectedSignatureAlgorithmInSignatures(t *testing.T) {
 
 	_, err := ParseSigned(msg, []SignatureAlgorithm{ES256})
 	require.Error(t, err, "was able to parse message with unexpected signature algorithm")
+
 	var errUnexpectedSigAlg *ErrUnexpectedSignatureAlgorithm
 	require.True(t, errors.As(err, &errUnexpectedSigAlg), "unexpected error type, should be UnsupportedAlgorithmError")
 	require.Equal(t, HS256, errUnexpectedSigAlg.Got)
@@ -448,7 +463,7 @@ func TestErrorUnexpectedSignatureAlgorithmInSignatures(t *testing.T) {
 	require.Equal(t, ES256, errUnexpectedSigAlg.expected[0])
 }
 
-// Test that a null value in the header doesn't panic
+// Test that a null value in the header doesn't panic.
 func TestNullHeaderValue(t *testing.T) {
 	msg := `{
    "payload": "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ",
@@ -463,6 +478,7 @@ func TestNullHeaderValue(t *testing.T) {
 			assert.Failf(t, "unexpected result", "ParseSigned panic'd when parsing a message with a null protected header value")
 		}
 	}()
+
 	_, err := ParseSigned(msg, []SignatureAlgorithm{ES256})
 	require.NoError(t, err)
 }
@@ -516,16 +532,16 @@ func TestJWSWithCertificateChain(t *testing.T) {
 	}
 
 	certs := []string{
-		// CN=TrustedSigner, signed by IntermediateCA
+		// CN=TrustedSigner, signed by IntermediateCA.
 		"MIIDOjCCAiKgAwIBAgICEAIwDQYJKoZIhvcNAQELBQAwGTEXMBUGA1UEAwwOSW50ZXJtZWRpYXRlQ0EwHhcNMjAxMDA0MjMzNDA3WhcNNDAxMDA0MjMzNDA3WjAYMRYwFAYDVQQDDA1UcnVzdGVkU2lnbmVyMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAswje1TAIK6aBvvVbuf3bq0emTEDXsTnovRv7HArauy0Lc72Gai8tuc1WVAmw8byxqaNHnHTfIT66UxPBcktr59A9KW2NqNXtNlhVgyIcYFEBFgmKjItmHG2BTw8HIvUnrcneRY9w/gE74f+7BPl0WUE2jsKkf8cIvZso5osGoBwVRN5YP0aWersaXVpA+hVUbMuwUnAvLdvuSvXDtL6SDdisHV9rhZH2jRAj6BzmC4mAD9BATeFFqC1Nt+bo1d7TUNk/FEbjyzs6g9QCUsTTL2RoPFvdQYjnYoIl4tVClUGipeEXb3e84k/ZEUDC04ENCONM/BsQEHBcR0eylViD7QIDAQABo4GMMIGJMB0GA1UdDgQWBBQ5GmxMDIgf21y8SDTSMy2/bZjcLjAfBgNVHSMEGDAWgBTZZOBbEfV70Ocm9RIM16yhAw4SyjAOBgNVHQ8BAf8EBAMCA7gwHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsGAQUFBwMCMBgGA1UdEQQRMA+CDVRydXN0ZWRTaWduZXIwDQYJKoZIhvcNAQELBQADggEBAHS3KHVV/8H5eH2ZsDRsXyZkdqQlArlWCNK5I1xXW3jxnmAkrMu/Boin82foKLX7sNV33pdec8QMZMY3sTqr8OR+4haehYT9Dw6K4FEBtwRcuR08KducwnQO+kEeixkYtGpRX81hzLLdPHup9u+70WRsiSbgrYq9mV9bec+0uylbfh7ervNncIMTQvjZVkMnELrxe5l31UsZddHs2bzPbdlHuEhNmYxgzCXcFmpvv/WuuNiqVruQKzLYgR+F+eeE5UtmtE/gEBtPFHyLqQCoDcPqRY6B0VqNdcobPz4VOV8Fbf1HOzYEn7TdVglw6PTb5AXQ7/wnRss6SUofg6wzdzY=",
-		// CN=IntermediateCA, signed by TrustedCA
+		// CN=IntermediateCA, signed by TrustedCA.
 		"MIIEDzCCAfegAwIBAgICEAAwDQYJKoZIhvcNAQELBQAwFDESMBAGA1UEAwwJVHJ1c3RlZENBMB4XDTIwMTAwNDIzMDMzM1oXDTQwMTAwNDIzMDMzM1owGTEXMBUGA1UEAwwOSW50ZXJtZWRpYXRlQ0EwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDiKADoUoaNvD4yCLPySuPR1saLWHNRlt2nqbd7smwB1quNKnKwAKKnLyaBUHICFrQjCTA7IF7KUndVU0vutMFzn6hKuliZMYbwDQgx6x8u34m8Ar8cAg/AJPgT5Kk6Ds8soUaTzRG/GXVjGll0ArjRp97LmOW1Tc53R4YJji6eTThgb4Al6XDou2AeEMNYC46yqafwzOvHOnzSQwy8IwdcFjNKry15pvutIK3UhZscAmfbNEN5ou3miWcz3PuVGORxKAqlA4mYoJWE2AF52fgNTYcTFCDdiThaFSBzgqEgFoDzzROhf1B+/bSJ4gULK9YQxpXVmt8/tlvXjNygDj1LAgMBAAGjZjBkMB0GA1UdDgQWBBTZZOBbEfV70Ocm9RIM16yhAw4SyjAfBgNVHSMEGDAWgBTJ8bqL9u+G1ykEpl9uakSgZGq3JDASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIBhjANBgkqhkiG9w0BAQsFAAOCAgEADfEtLh3YDabrTsx+KmJ1f8ybwdltgI3gPiubd5RcYcoO3Pd33/INJDMkJYfLCrSDLI5Y94szOUhkP/rSwrUgJErnPSPUEW11GgA230d7vjc3bFJO/bPb2ZAwm/eC7dMMyyDH/2Wty7h7SOuXXJljZYIvuavJymZxsmkDAu7MtdntHVLr5bruEYvM9IKad9YZSchRP1Q3kIZuTmNvBgLGwrVw/UcOpczajULNNzPUNPDFs9Zo04tx/YF1R1fOGUhif13DMk+6JU7zUXZL3iqOSkxBRrlMQX6nKAQ68cMqO2UsrfXBqH5xm3O9+NxsfN3CkkTcyBcvVFMaMe0670lCh3DcFOMDt2YdlqS5tEsBn3TdOFKSjv2dVnT2eeXcq5IvuC4nkEXzZDROfQVrnraBhHOiyLAlfwhA1LHZGlJfNZaWRDdXHKV+pIMr2JyOv/hf9aaWzjwyy7FJwn3yrEwHGfBgx0vgKPj6l6N8qxQ6l1XMyANx4ExlpXfffx+CPWV9eeMi4Wh6V9641LesQnlOGgL5R03jQRjaicp3nvzsNElDEgPq0s9PE8s6weFKBz5ykrw/Gg4QWmw6MfwjOX5Fu1oJF9ABoCFD5umvKhpoJkcT8aYM0+E1xiEAx64uWq2b2GCGP4wMEZuqCcE72fiue295ovPkNsbEjTQk/ijWza0=",
 	}
 
 	testCases := []struct {
-		// Cert chain to embed in message
+		// Cert chain to embed in message.
 		chain []string
-		// Intermediates & root certificate to verify against
+		// Intermediates & root certificate to verify against.
 		intermediates []string
 		root          string
 		// Should this test case verify?
@@ -570,6 +586,7 @@ func TestJWSWithCertificateChain(t *testing.T) {
 		if testCase.success && (len(chains) == 0 || err != nil) {
 			require.Failf(t, "unexpected result", "failed to verify certificate chain for test case %d: %s", i, err)
 		}
+
 		if !testCase.success && (len(chains) != 0 && err == nil) {
 			require.Failf(t, "unexpected result", "incorrectly verified certificate chain for test case %d (should fail)", i)
 		}
@@ -605,7 +622,7 @@ func TestJWSComputeAuthDataBase64(t *testing.T) {
 			Protected: newBuffer([]byte("{!invalid-json}")),
 		},
 	})
-	// Invalid header, should return error
+	// Invalid header, should return error.
 	assert.Error(t, err, "expected error when computing auth data for invalid signature")
 
 	payload := []byte{0x01}
@@ -621,7 +638,7 @@ func TestJWSComputeAuthDataBase64(t *testing.T) {
 	})
 	assert.NoError(t, err, "computing auth data for \"b64\": true")
 
-	// Payload should be b64 encoded
+	// Payload should be b64 encoded.
 	assert.Len(t, data, len(b64TrueHeader.base64())+len(encodedPayload)+1)
 
 	data, err = jws.computeAuthData(payload, &Signature{
@@ -630,7 +647,7 @@ func TestJWSComputeAuthDataBase64(t *testing.T) {
 		},
 	})
 	assert.NoError(t, err, "computing auth data for \"b64\": false")
-	// Payload should *not* be b64 encoded
+	// Payload should *not* be b64 encoded.
 	assert.Len(t, data, len(b64FalseHeader.base64())+len(payload)+1)
 }
 
@@ -1297,12 +1314,13 @@ func TestEmbeddedPrivateJWKRejected(t *testing.T) {
 	require.NoError(t, err)
 	strayJWK, err := fromRsaPublicKey(&rsaTestKey.PublicKey, Limits{})
 	require.NoError(t, err)
+
 	strayJWK.P, strayJWK.Q = privateJWK.P, privateJWK.Q
 
 	testCases := []struct {
 		name        string
 		jwk         *rawJSONWebKey
-		unprotected bool // place the jwk in the unprotected header instead
+		unprotected bool // place the jwk in the unprotected header instead.
 		wantErr     bool
 	}{
 		{name: "public key", jwk: publicJWK},
@@ -1320,20 +1338,24 @@ func TestEmbeddedPrivateJWKRejected(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			marshal := func(v any) []byte {
 				t.Helper()
+
 				b, err := json.Marshal(v)
 				require.NoError(t, err)
+
 				return b
 			}
 
 			alg := json.RawMessage(`"RS256"`)
 			jwk := json.RawMessage(marshal(tc.jwk))
 			protected := rawHeader{headerAlgorithm: &alg}
+
 			var unprotected *rawHeader
 			if tc.unprotected {
 				unprotected = &rawHeader{headerJWK: &jwk}
 			} else {
 				protected[headerJWK] = &jwk
 			}
+
 			encProtected := newBuffer(marshal(protected))
 
 			messages := map[string]string{
@@ -1384,6 +1406,7 @@ func TestGeneralSerializationUnprotectedHeader(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			obj, err := ParseSigned(msg, []SignatureAlgorithm{RS256})
 			require.NoError(t, err)
+
 			sig := obj.Signatures[0]
 			assert.Equal(t, "from-unprotected", sig.Header.KeyID, "Header.KeyID = %q, want %q", sig.Header.KeyID, "from-unprotected")
 			assert.Equal(t, "from-unprotected", sig.Unprotected.KeyID, "Unprotected.KeyID = %q, want %q", sig.Unprotected.KeyID, "from-unprotected")
@@ -1406,6 +1429,7 @@ func TestUnexpectedAlgorithmCheckedBeforeHeaders(t *testing.T) {
 	for name, msg := range messages {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParseSigned(msg, []SignatureAlgorithm{RS256})
+
 			var errUnexpectedSigAlg *ErrUnexpectedSignatureAlgorithm
 			require.True(t, errors.As(err, &errUnexpectedSigAlg), "expected ErrUnexpectedSignatureAlgorithm, got %v", err)
 		})
@@ -1427,7 +1451,7 @@ func TestParseSignedMaxSignatures(t *testing.T) {
 	testCases := []struct {
 		name       string
 		signatures int
-		limit      int // Limits.MaxSignatures
+		limit      int // Limits.MaxSignatures.
 		wantErr    bool
 	}{
 		{name: "at limit", signatures: 32},
@@ -1444,6 +1468,7 @@ func TestParseSignedMaxSignatures(t *testing.T) {
 				require.ErrorContains(t, err, "too many signatures", "expected too many signatures error")
 				return
 			}
+
 			require.NoError(t, err, "unexpected error")
 			assert.Len(t, obj.Signatures, tc.signatures)
 		})

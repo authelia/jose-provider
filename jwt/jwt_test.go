@@ -39,6 +39,7 @@ type customClaims struct {
 
 func init() {
 	var err error
+
 	hmacSignedToken, err = Signed(hmacSigner).Claims(Claims{
 		Subject: "subject",
 		Issuer:  "issuer",
@@ -61,8 +62,8 @@ func TestGetClaimsWithoutVerification(t *testing.T) {
 		assert.Equal(t, "subject", c.Subject)
 		assert.Equal(t, "issuer", c.Issuer)
 		assert.Equal(t, []string{"s1", "s2"}, c2.Scopes)
-
 	}
+
 	tok, err = ParseEncrypted(hmacEncryptedToken, []jose.KeyAlgorithm{jose.DIRECT}, []jose.ContentEncryption{jose.A128GCM})
 	if assert.NoError(t, err, "Error parsing encrypted token.") {
 		c := Claims{}
@@ -154,6 +155,7 @@ func TestDecodeToken(t *testing.T) {
 	tok, err := ParseSigned(hmacSignedToken, []jose.SignatureAlgorithm{jose.HS256})
 	if assert.NoError(t, err, "Error parsing signed token.") {
 		c := &Claims{}
+
 		c2 := &customClaims{}
 		if assert.NoError(t, tok.Claims(sharedKey, c, c2)) {
 			assert.Equal(t, "subject", c.Subject)
@@ -161,6 +163,7 @@ func TestDecodeToken(t *testing.T) {
 			assert.Equal(t, []string{"s1", "s2"}, c2.Scopes)
 		}
 	}
+
 	assert.Equal(t, "go-jose/go-jose: error in cryptographic primitive", tok.Claims([]byte("invalid-secret")).Error())
 
 	tok2, err := ParseSigned(rsaSignedToken, []jose.SignatureAlgorithm{jose.RS256})
@@ -174,6 +177,7 @@ func TestDecodeToken(t *testing.T) {
 			}, c)
 		}
 	}
+
 	assert.Equal(t, "go-jose/go-jose: error in cryptographic primitive", tok.Claims(&testPrivRSAKey2.PublicKey).Error())
 
 	tok3, err := ParseSigned(invalidPayloadSignedToken, []jose.SignatureAlgorithm{jose.HS256})
@@ -191,6 +195,7 @@ func TestDecodeToken(t *testing.T) {
 			assert.Equal(t, "foo", c.Subject)
 		}
 	}
+
 	assert.Equal(t, "go-jose/go-jose: error in cryptographic primitive", tok4.Claims([]byte("invalid-secret-key")).Error())
 
 	_, err = ParseEncrypted(rsaEncryptedToken, []jose.KeyAlgorithm{jose.RSA1_5}, []jose.ContentEncryption{jose.A128CBC_HS256})
@@ -242,7 +247,7 @@ func TestTamperedJWT(t *testing.T) {
 
 	raw, _ := Encrypted(sig).Claims(cl).Serialize()
 
-	// Modify with valid base64 junk
+	// Modify with valid base64 junk.
 	r := strings.Split(raw, ".")
 	r[2] = "b3RoZXJ0aGluZw"
 	raw = strings.Join(r, ".")
@@ -403,6 +408,7 @@ func TestValidateKeyEncryptionAlgorithm(t *testing.T) {
 		assert.Error(t, err, "expected error for %s, got none", alg)
 		assert.Contains(t, err.Error(), "asymmetric encryption algorithms not supported", "got wrong error for %s: %s", alg, err)
 	}
+
 	for _, alg := range []jose.KeyAlgorithm{
 		jose.PBES2_HS256_A128KW, jose.PBES2_HS384_A192KW, jose.PBES2_HS512_A256KW,
 	} {

@@ -21,6 +21,7 @@ func TestNewMLDSASigningKey(t *testing.T) {
 		t.Run(string(alg), func(t *testing.T) {
 			pub, priv, err := NewSigningKey(alg, 0)
 			require.NoError(t, err, "NewSigningKey")
+
 			_, ok := pub.(*mldsa.PublicKey)
 			assert.True(t, ok, "public key is %T; want *mldsa.PublicKey", pub)
 			privKey, ok := priv.(*mldsa.PrivateKey)

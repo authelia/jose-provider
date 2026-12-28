@@ -36,6 +36,7 @@ func ExampleParseSigned() {
 		fmt.Printf("validating claims: %s\n", err)
 		return
 	}
+
 	fmt.Printf("iss: %s, sub: %s\n", out.Issuer, out.Subject)
 	// Output: iss: issuer, sub: subject
 }
@@ -43,6 +44,7 @@ func ExampleParseSigned() {
 func ExampleParseEncrypted() {
 	key := []byte("itsa16bytesecret")
 	raw := `eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4R0NNIn0..jg45D9nmr6-8awml.z-zglLlEw9MVkYHi-Znd9bSwc-oRGbqKzf9WjXqZxno.kqji2DiZHZmh-1bLF6ARPw`
+
 	tok, err := jwt.ParseEncrypted(raw, []jose.KeyAlgorithm{jose.DIRECT}, []jose.ContentEncryption{jose.A128GCM})
 	if err != nil {
 		fmt.Printf("parsing JWT: %s\n", err)
@@ -54,12 +56,14 @@ func ExampleParseEncrypted() {
 		fmt.Printf("validating claims: %s\n", err)
 		return
 	}
+
 	fmt.Printf("iss: %s, sub: %s\n", out.Issuer, out.Subject)
 	// Output: iss: issuer, sub: subject
 }
 
 func ExampleParseSignedAndEncrypted() {
 	raw := `eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4R0NNIiwiY3R5IjoiSldUIn0..-keV-9YpsxotBEHw.yC9SHWgnkjykgJqXZGlzYC5Wg_EdWKO5TgfqeqsWWJYw7fX9zXQE3NtXmA3nAiUrYOr3H2s0AgTeAhTNbELLEHQu0blfRaPa_uKOAgFgmhJwbGe2iFLn9J0U72wk56318nI-pTLCV8FijoGpXvAxQlaKrPLKkl9yDQimPhb7UiDwLWYkJeoayciAXhR5f40E8ORGjCz8oawXRvjDaSjgRElUwy4kMGzvJy_difemEh4lfMSIwUNVEqJkEYaalRttSymMYuV6NvBVU0N0Jb6omdM4tW961OySB4KPWCWH9UJUX0XSEcqbW9WLxpg3ftx5R7xNiCnaVaCx_gJZfXJ9yFLqztIrKh2N05zHM0tddSOwCOnq7_1rJtaVz0nTXjSjf1RrVaxJya59p3K-e41QutiGFiJGzXG-L2OyLETIaVSU3ptvaCz4IxCF3GzeCvOgaICvXkpBY1-bv-fk1ilyjmcTDnLp2KivWIxcnoQmpN9xj06ZjagdG09AHUhS5WixADAg8mIdGcanNblALecnCWG-otjM9Kw.RZoaHtSgnzOin2od3D9tnA`
+
 	tok, err := jwt.ParseSignedAndEncrypted(raw,
 		[]jose.KeyAlgorithm{jose.DIRECT},
 		[]jose.ContentEncryption{jose.A128GCM},
@@ -109,6 +113,7 @@ func ExampleClaims_Validate() {
 
 func ExampleClaims_Validate_withParse() {
 	raw := `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJpc3N1ZXIiLCJzdWIiOiJzdWJqZWN0In0.OFD0iVfPczqWBA_TRi1jGB5PF699eekcHt4D6qNoimc`
+
 	tok, err := jwt.ParseSigned(raw, []jose.SignatureAlgorithm{jose.HS256})
 	if err != nil {
 		fmt.Printf("parsing JWT: %s\n", err)
@@ -136,6 +141,7 @@ func ExampleClaims_Validate_withParse() {
 
 func ExampleSigned() {
 	key := []byte("0102030405060708090A0B0C0D0E0F10")
+
 	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: key}, (&jose.SignerOptions{}).WithType("JWT"))
 	if err != nil {
 		fmt.Printf("making signer: %s\n", err)
@@ -148,6 +154,7 @@ func ExampleSigned() {
 		NotBefore: jwt.NewNumericDate(time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC)),
 		Audience:  jwt.Audience{"leela", "fry"},
 	}
+
 	raw, err := jwt.Signed(sig).Claims(cl).Serialize()
 	if err != nil {
 		fmt.Printf("signing JWT: %s\n", err)
@@ -160,6 +167,7 @@ func ExampleSigned() {
 
 func ExampleSigned_privateClaims() {
 	key := []byte("0102030405060708090A0B0C0D0E0F10")
+
 	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: key}, (&jose.SignerOptions{}).WithType("JWT"))
 	if err != nil {
 		fmt.Printf("making signer: %s\n", err)
@@ -207,6 +215,7 @@ func ExampleEncrypted() {
 		Subject: "subject",
 		Issuer:  "issuer",
 	}
+
 	raw, err := jwt.Encrypted(enc).Claims(cl).Serialize()
 	if err != nil {
 		fmt.Printf("encrypting JWT: %s\n", err)
@@ -233,6 +242,7 @@ func ExampleSignedAndEncrypted() {
 		Subject: "subject",
 		Issuer:  "issuer",
 	}
+
 	raw, err := jwt.SignedAndEncrypted(rsaSigner, enc).Claims(cl).Serialize()
 	if err != nil {
 		fmt.Printf("encrypting and signing JWT: %s\n", err)
@@ -252,6 +262,7 @@ func ExampleSigned_multipleClaims() {
 	}{
 		[]string{"foo", "bar"},
 	}
+
 	raw, err := jwt.Signed(signer).Claims(c).Claims(c2).Serialize()
 	if err != nil {
 		fmt.Printf("validating claims: %s\n", err)
@@ -264,6 +275,7 @@ func ExampleSigned_multipleClaims() {
 
 func ExampleJSONWebToken_Claims_map() {
 	raw := `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJpc3N1ZXIiLCJzdWIiOiJzdWJqZWN0In0.OFD0iVfPczqWBA_TRi1jGB5PF699eekcHt4D6qNoimc`
+
 	tok, err := jwt.ParseSigned(raw, []jose.SignatureAlgorithm{jose.HS256})
 	if err != nil {
 		fmt.Printf("parsing JWT: %s\n", err)
@@ -282,6 +294,7 @@ func ExampleJSONWebToken_Claims_map() {
 
 func ExampleJSONWebToken_Claims_multiple() {
 	raw := `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJpc3N1ZXIiLCJzY29wZXMiOlsiczEiLCJzMiJdLCJzdWIiOiJzdWJqZWN0In0.O9XxAYZsxXxWpTftO75vLpyYZ1g7FHxBvyvctGg3Ih0`
+
 	tok, err := jwt.ParseSigned(raw, []jose.SignatureAlgorithm{jose.HS256})
 	if err != nil {
 		fmt.Printf("parsing JWT: %s\n", err)
@@ -289,6 +302,7 @@ func ExampleJSONWebToken_Claims_multiple() {
 	}
 
 	out := jwt.Claims{}
+
 	out2 := struct {
 		Scopes []string `json:"scopes"`
 	}{}
@@ -296,6 +310,7 @@ func ExampleJSONWebToken_Claims_multiple() {
 		fmt.Printf("validating claims: %s\n", err)
 		return
 	}
+
 	fmt.Printf("iss: %s, sub: %s, scopes: %s\n", out.Issuer, out.Subject, strings.Join(out2.Scopes, ","))
 	// Output: iss: issuer, sub: subject, scopes: s1,s2
 }
@@ -305,13 +320,16 @@ func mustUnmarshalRSA(data string) *rsa.PrivateKey {
 	if block == nil {
 		panic("failed to decode PEM data")
 	}
+
 	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
 		panic("failed to parse RSA key: " + err.Error())
 	}
+
 	if key, ok := key.(*rsa.PrivateKey); ok {
 		return key
 	}
+
 	panic("key is not of type *rsa.PrivateKey")
 }
 

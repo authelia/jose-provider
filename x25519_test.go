@@ -245,6 +245,7 @@ func TestX25519JWKCertificate(t *testing.T) {
 
 	_, err = asn1.Unmarshal(unrelated.RawTBSCertificate, &tbs)
 	require.NoError(t, err)
+
 	tbs.Raw, tbs.PublicKey = nil, asn1.RawValue{FullBytes: spki}
 	der, err = asn1.Marshal(tbs)
 	require.NoError(t, err)
@@ -267,6 +268,7 @@ func TestX25519JWKCertificate(t *testing.T) {
 
 				data, err := json.Marshal(JSONWebKey{Key: k})
 				require.NoError(t, err)
+
 				data = append(data[:len(data)-1], fmt.Sprintf(`,"x5c":[%q]}`, base64.StdEncoding.EncodeToString(cert.Raw))...)
 
 				var parsed JSONWebKey

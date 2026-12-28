@@ -208,7 +208,7 @@ type Signature struct {
 	// and in general should not be trusted.
 	Unprotected Header
 
-	// The actual signature value
+	// The actual signature value.
 	Signature []byte
 
 	protected *rawHeader
@@ -294,6 +294,7 @@ func ParseDetached(
 	if payload == nil {
 		return nil, errors.New("go-jose/go-jose: nil payload")
 	}
+
 	return parseSignedCompact(strings.TrimSpace(signature), payload, signatureAlgorithms, limitsFrom(opts))
 }
 
@@ -322,15 +323,16 @@ func ParseDetachedJSON(
 	return parseSignedJSON(signature, payload, signatureAlgorithms, limitsFrom(opts))
 }
 
-// Get a header value
+// Get a header value.
 func (sig Signature) mergedHeaders() rawHeader {
 	out := rawHeader{}
 	out.merge(sig.protected)
 	out.merge(sig.header)
+
 	return out
 }
 
-// Compute data to be signed
+// Compute data to be signed.
 func (obj JSONWebSignature) computeAuthData(payload []byte, signature *Signature) ([]byte, error) {
 	var authData bytes.Buffer
 
@@ -340,6 +342,7 @@ func (obj JSONWebSignature) computeAuthData(payload []byte, signature *Signature
 		if err := json.Unmarshal(signature.original.Protected.bytes(), protectedHeader); err != nil {
 			return nil, err
 		}
+
 		authData.WriteString(signature.original.Protected.base64())
 	} else if signature.protected != nil {
 		protectedHeader = signature.protected
@@ -396,6 +399,7 @@ func parseSignedJSON(input string, payload []byte, signatureAlgorithms []Signatu
 	}
 
 	var parsed rawJSONWebSignature
+
 	err := json.Unmarshal([]byte(input), &parsed)
 	if err != nil {
 		return nil, err
@@ -433,6 +437,7 @@ func containsSignatureAlgorithm(haystack []SignatureAlgorithm, needle SignatureA
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -460,6 +465,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 	if len(signatureAlgorithms) == 0 {
 		return nil, errors.New("go-jose/go-jose: no signature algorithms specified")
 	}
+
 	if parsed.Payload == nil {
 		return nil, fmt.Errorf("go-jose/go-jose: missing payload in JWS message")
 	}
@@ -474,7 +480,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 	}
 
 	if len(parsed.Signatures) == 0 {
-		// No signatures array, must be flattened serialization
+		// No signatures array, must be flattened serialization.
 		signature := Signature{}
 
 		protected, err := parseProtectedHeader(parsed.Protected)
@@ -484,7 +490,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 
 		signature.protected = protected
 
-		// Check that there is not a nonce in the unprotected header
+		// Check that there is not a nonce in the unprotected header.
 		if parsed.Header != nil && parsed.Header.getNonce() != "" {
 			return nil, ErrUnprotectedNonce
 		}
@@ -516,6 +522,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 		}
 
 		mergedHeaders := signature.mergedHeaders()
+
 		alg := mergedHeaders.getSignatureAlgorithm()
 		if !containsSignatureAlgorithm(signatureAlgorithms, alg) {
 			return nil, newErrUnexpectedSignatureAlgorithm(alg, signatureAlgorithms)
@@ -576,7 +583,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 
 		obj.Signatures[i].protected = protected
 
-		// Check that there is not a nonce in the unprotected header
+		// Check that there is not a nonce in the unprotected header.
 		if sig.Header != nil && sig.Header.getNonce() != "" {
 			return nil, ErrUnprotectedNonce
 		}
@@ -594,6 +601,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 		}
 
 		mergedHeaders := obj.Signatures[i].mergedHeaders()
+
 		alg := mergedHeaders.getSignatureAlgorithm()
 		if !containsSignatureAlgorithm(signatureAlgorithms, alg) {
 			return nil, newErrUnexpectedSignatureAlgorithm(alg, signatureAlgorithms)
@@ -626,7 +634,7 @@ func (parsed *rawJSONWebSignature) sanitized(signatureAlgorithms []SignatureAlgo
 			return nil, errors.New("go-jose/go-jose: invalid embedded jwk, must be public key")
 		}
 
-		// Copy value of sig
+		// Copy value of sig.
 		original := sig
 
 		obj.Signatures[i].original = &original
@@ -690,14 +698,16 @@ func parseSignedCompact(
 	}
 
 	protected, s, ok := strings.Cut(input, tokenDelim)
-	if !ok { // no period found
+	if !ok { // no period found.
 		return nil, fmt.Errorf("go-jose/go-jose: compact JWS format must have three parts")
 	}
+
 	claims, sig, ok := strings.Cut(s, tokenDelim)
-	if !ok { // only one period found
+	if !ok { // only one period found.
 		return nil, fmt.Errorf("go-jose/go-jose: compact JWS format must have three parts")
 	}
-	if strings.ContainsRune(sig, '.') { // too many periods found
+
+	if strings.ContainsRune(sig, '.') { // too many periods found.
 		return nil, fmt.Errorf("go-jose/go-jose: compact JWS format must have three parts")
 	}
 
@@ -755,6 +765,7 @@ func parseSignedCompact(
 		Protected: newBuffer(rawProtected),
 		Signature: newBuffer(signature),
 	}
+
 	return raw.sanitized(signatureAlgorithms, limits)
 }
 
@@ -838,6 +849,7 @@ func (obj JSONWebSignature) FullSerialize() string {
 
 			raw.Protected = newBuffer(serializedProtected)
 		}
+
 		raw.Header = obj.Signatures[0].header
 		raw.Signature = newBuffer(obj.Signatures[0].Signature)
 	} else {

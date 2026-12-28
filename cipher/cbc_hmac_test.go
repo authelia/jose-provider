@@ -28,15 +28,15 @@ func TestInvalidInputs(t *testing.T) {
 	aead, _ := NewCBCHMAC(key, aes.NewCipher)
 	ciphertext := aead.Seal(nil, nonce, []byte("plaintext"), []byte("aad"))
 
-	// Changed AAD, must fail
+	// Changed AAD, must fail.
 	_, err := aead.Open(nil, nonce, ciphertext, []byte("INVALID"))
 	assert.Error(t, err, "must detect invalid aad")
 
-	// Empty ciphertext, must fail
+	// Empty ciphertext, must fail.
 	_, err = aead.Open(nil, nonce, []byte{}, []byte("aad"))
 	assert.Error(t, err, "must detect invalid/empty ciphertext")
 
-	// Corrupt ciphertext, must fail
+	// Corrupt ciphertext, must fail.
 	corrupt := make([]byte, len(ciphertext))
 	copy(corrupt, ciphertext)
 	corrupt[0] ^= 0xFF
@@ -44,14 +44,14 @@ func TestInvalidInputs(t *testing.T) {
 	_, err = aead.Open(nil, nonce, corrupt, []byte("aad"))
 	assert.Error(t, err, "must detect corrupt ciphertext")
 
-	// Corrupt authtag, must fail
+	// Corrupt authtag, must fail.
 	copy(corrupt, ciphertext)
 	corrupt[len(ciphertext)-1] ^= 0xFF
 
 	_, err = aead.Open(nil, nonce, corrupt, []byte("aad"))
 	assert.Error(t, err, "must detect corrupt authtag")
 
-	// Truncated data, must fail
+	// Truncated data, must fail.
 	_, err = aead.Open(nil, nonce, ciphertext[:10], []byte("aad"))
 	assert.Error(t, err, "must detect corrupt authtag")
 }
@@ -86,6 +86,7 @@ func TestVectorsAESCBC128(t *testing.T) {
 
 	enc, err := NewCBCHMAC(key, aes.NewCipher)
 	out := enc.Seal(nil, nonce, plaintext, aad)
+
 	if !assert.NoError(t, err, "Unable to encrypt") {
 		return
 	}
@@ -137,6 +138,7 @@ func TestVectorsAESCBC256(t *testing.T) {
 
 	enc, err := NewCBCHMAC(key, aes.NewCipher)
 	out := enc.Seal(nil, nonce, plaintext, aad)
+
 	if !assert.NoError(t, err, "Unable to encrypt") {
 		return
 	}
@@ -179,7 +181,7 @@ func RunRoundtrip(t *testing.T, key, nonce []byte) {
 		panic("invalid nonce")
 	}
 
-	// Test pre-existing data in dst buffer
+	// Test pre-existing data in dst buffer.
 	dst := []byte{15, 15, 15, 15}
 	plaintext := []byte{0, 0, 0, 0}
 	aad := []byte{4, 3, 2, 1}
@@ -187,8 +189,9 @@ func RunRoundtrip(t *testing.T, key, nonce []byte) {
 	result := aead.Seal(dst, nonce, plaintext, aad)
 	assert.Equal(t, result[:4], dst, "Existing data in dst not preserved")
 
-	// Test pre-existing (empty) dst buffer with sufficient capacity
+	// Test pre-existing (empty) dst buffer with sufficient capacity.
 	dst = make([]byte, 256)[:0]
+
 	result, err = aead.Open(dst, nonce, result[4:], aad)
 	if err != nil {
 		panic(err)
@@ -209,10 +212,12 @@ func TestAESCBCOverhead(t *testing.T) {
 func TestPadding(t *testing.T) {
 	for i := 0; i < 256; i++ {
 		slice := make([]byte, i)
+
 		padded := padBuffer(slice, 16)
 		if !assert.Equal(t, 0, len(padded)%16, "failed to pad slice properly i=%v", i) {
 			return
 		}
+
 		unpadded, err := unpadBuffer(padded, 16)
 		if err != nil || len(unpadded) != i {
 			assert.Failf(t, "unexpected result", "failed to unpad slice properly i=%v", i)
@@ -244,11 +249,11 @@ func TestTruncatedCiphertext(t *testing.T) {
 	ctx := aead.(*cbcAEAD)
 	ct := aead.Seal(nil, nonce, data, nil)
 
-	// Truncated ciphertext, but with correct auth tag
+	// Truncated ciphertext, but with correct auth tag.
 	truncated, tail := resize(ct[:len(ct)-ctx.authtagBytes-2], uint64(len(ct))-2)
 	copy(tail, ctx.computeAuthTag(nil, nonce, truncated[:len(truncated)-ctx.authtagBytes]))
 
-	// Open should fail
+	// Open should fail.
 	_, err = aead.Open(nil, nonce, truncated, nil)
 	assert.Error(t, err, "open on truncated ciphertext should fail")
 }
@@ -257,7 +262,7 @@ func TestInvalidPaddingOpen(t *testing.T) {
 	key := make([]byte, 32)
 	nonce := make([]byte, 16)
 
-	// Plaintext with invalid padding
+	// Plaintext with invalid padding.
 	plaintext := padBuffer(make([]byte, 28), aes.BlockSize)
 	plaintext[len(plaintext)-1] = 0xFF
 
@@ -267,23 +272,26 @@ func TestInvalidPaddingOpen(t *testing.T) {
 	_, err = io.ReadFull(rand.Reader, nonce)
 	require.NoError(t, err)
 
-	// The AES key is the second half of the CBC-HMAC key
+	// The AES key is the second half of the CBC-HMAC key.
 	block, err := aes.NewCipher(key[len(key)/2:])
 	require.NoError(t, err)
+
 	cbc := cipher.NewCBCEncrypter(block, nonce)
+
 	buffer := append([]byte{}, plaintext...)
 	cbc.CryptBlocks(buffer, buffer)
 
 	aead, err := NewCBCHMAC(key, aes.NewCipher)
 	require.NoError(t, err)
+
 	ctx := aead.(*cbcAEAD)
 
-	// Mutated ciphertext, but with correct auth tag
+	// Mutated ciphertext, but with correct auth tag.
 	size := uint64(len(buffer))
 	ciphertext, tail := resize(buffer, size+(uint64(len(key))/2))
 	copy(tail, ctx.computeAuthTag(nil, nonce, ciphertext[:size]))
 
-	// Open should fail (b/c of invalid padding, even though tag matches)
+	// Open should fail (b/c of invalid padding, even though tag matches).
 	_, err = aead.Open(nil, nonce, ciphertext, nil)
 	assert.ErrorContains(t, err, "invalid padding", "no or unexpected error on open with invalid padding")
 }
@@ -291,6 +299,7 @@ func TestInvalidPaddingOpen(t *testing.T) {
 func TestInvalidPadding(t *testing.T) {
 	for i := 0; i < 256; i++ {
 		slice := make([]byte, i)
+
 		padded := padBuffer(slice, 16)
 		if !assert.Equal(t, 0, len(padded)%16, "failed to pad slice properly i=%v", i) {
 			return
@@ -298,7 +307,7 @@ func TestInvalidPadding(t *testing.T) {
 
 		paddingBytes := 16 - (i % 16)
 
-		// Mutate padding for testing
+		// Mutate padding for testing.
 		for j := 1; j <= paddingBytes; j++ {
 			mutated := make([]byte, len(padded))
 			copy(mutated, padded)
@@ -310,7 +319,7 @@ func TestInvalidPadding(t *testing.T) {
 			}
 		}
 
-		// Test truncated padding
+		// Test truncated padding.
 		_, err := unpadBuffer(padded[:len(padded)-1], 16)
 		if !assert.Error(t, err, "unpad on truncated padding should fail i=%v", i) {
 			return
@@ -373,6 +382,7 @@ func benchEncryptCBCHMAC(b *testing.B, keySize, chunkSize int) {
 
 	b.SetBytes(int64(chunkSize))
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		aead.Seal(nil, nonce, chunk, nil)
 	}
@@ -401,6 +411,7 @@ func benchDecryptCBCHMAC(b *testing.B, keySize, chunkSize int) {
 
 	b.SetBytes(int64(chunkSize))
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		if _, err = aead.Open(nil, nonce, out, nil); err != nil {
 			b.Fatal(err)

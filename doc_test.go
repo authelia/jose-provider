@@ -12,7 +12,7 @@ import (
 	"fmt"
 )
 
-// Dummy encrypter for use in examples
+// Dummy encrypter for use in examples.
 var encrypter Encrypter
 
 func Example_jWE() {
@@ -25,6 +25,7 @@ func Example_jWE() {
 	// Instantiate an encrypter using RSA-OAEP with AES128-GCM. An error would
 	// indicate that the selected algorithm(s) are not currently supported.
 	publicKey := &privateKey.PublicKey
+
 	encrypter, err := NewEncrypter(A128GCM, Recipient{Algorithm: RSA_OAEP, Key: publicKey}, nil)
 	if err != nil {
 		panic(err)
@@ -34,6 +35,7 @@ func Example_jWE() {
 	// JWE object, which can then be serialized for output afterwards. An error
 	// would indicate a problem in an underlying cryptographic primitive.
 	var plaintext = []byte("Lorem ipsum dolor sit amet")
+
 	object, err := encrypter.Encrypt(plaintext)
 	if err != nil {
 		panic(err)
@@ -80,6 +82,7 @@ func Example_jWS() {
 	// which can then be serialized for output afterwards. An error would
 	// indicate a problem in an underlying cryptographic primitive.
 	var payload = []byte("Lorem ipsum dolor sit amet")
+
 	object, err := signer.Sign(payload)
 	if err != nil {
 		panic(err)
@@ -130,8 +133,10 @@ func ExampleNewEncrypter_symmetric() {
 }
 
 func ExampleNewSigner_publicKey() {
-	var rsaPrivateKey *rsa.PrivateKey
-	var ecdsaPrivateKey *ecdsa.PrivateKey
+	var (
+		rsaPrivateKey   *rsa.PrivateKey
+		ecdsaPrivateKey *ecdsa.PrivateKey
+	)
 
 	// Instantiate a signer using RSA-PKCS#1v1.5 with SHA-256.
 	NewSigner(SigningKey{Algorithm: RS256, Key: rsaPrivateKey}, nil)
@@ -151,8 +156,10 @@ func ExampleNewSigner_symmetric() {
 }
 
 func ExampleNewMultiEncrypter() {
-	var publicKey *rsa.PublicKey
-	var sharedKey []byte
+	var (
+		publicKey *rsa.PublicKey
+		sharedKey []byte
+	)
 
 	// Instantiate an encrypter using AES-GCM.
 	NewMultiEncrypter(A128GCM, []Recipient{
@@ -162,8 +169,10 @@ func ExampleNewMultiEncrypter() {
 }
 
 func ExampleNewMultiSigner() {
-	var privateKey *rsa.PrivateKey
-	var sharedKey []byte
+	var (
+		privateKey *rsa.PrivateKey
+		sharedKey  []byte
+	)
 
 	// Instantiate a signer for multiple recipients.
 	NewMultiSigner([]SigningKey{
@@ -183,8 +192,10 @@ func ExampleEncrypter_encryptWithAuthData() {
 	// Encrypt a plaintext in order to get an encrypted JWE object. Also attach
 	// some additional authenticated data (AAD) to the object. Note that objects
 	// with attached AAD can only be represented using JWE JSON Serialization.
-	var plaintext = []byte("This is a secret message")
-	var aad = []byte("This is authenticated, but public data")
+	var (
+		plaintext = []byte("This is a secret message")
+		aad       = []byte("This is authenticated, but public data")
+	)
 
 	encrypter.EncryptWithAuthData(plaintext, aad)
 }

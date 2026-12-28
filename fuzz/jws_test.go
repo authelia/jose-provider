@@ -19,7 +19,7 @@ var allSignatureAlgorithms = []jose.SignatureAlgorithm{
 	jose.PS256, jose.PS384, jose.PS512,
 }
 
-// FuzzJWSParse checks we don't panic on parsing or re-serializing the signature
+// FuzzJWSParse checks we don't panic on parsing or re-serializing the signature.
 func FuzzJWSParse(f *testing.F) {
 	f.Add("")
 	f.Add("a.b")
@@ -114,11 +114,13 @@ func FuzzJWSParse(f *testing.F) {
 			_, _ = sig.CompactSerialize()
 			_, _ = sig.DetachedCompactSerialize()
 		}
+
 		sig, err = jose.ParseSignedCompact(data, allSignatureAlgorithms)
 		if err == nil {
 			sig.FullSerialize()
 			_, _ = sig.CompactSerialize()
 		}
+
 		sig, err = jose.ParseSignedJSON(data, allSignatureAlgorithms)
 		if err == nil {
 			sig.FullSerialize()
@@ -135,7 +137,7 @@ func FuzzJWSParseDetached(f *testing.F) {
 	f.Add("eyJhbGciOiJIUzI1NiJ9..AAAA", []byte("test"))
 	f.Add("eyJhbGciOiJIUzI1NiJ9.dGVzdA.AAAA", []byte("test"))
 	f.Fuzz(func(t *testing.T, sig string, payload []byte) {
-		// We are only checking this doesn't panic
+		// We are only checking this doesn't panic.
 		_, _ = jose.ParseDetached(sig, payload, allSignatureAlgorithms)
 	})
 }

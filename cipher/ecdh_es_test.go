@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Example keys from JWA, Appendix C
+// Example keys from JWA, Appendix C.
 var aliceKey = &ecdsa.PrivateKey{
 	PublicKey: ecdsa.PublicKey{
 		Curve: elliptic.P256(),
@@ -43,6 +43,7 @@ func fromBase64Int(data string) *big.Int {
 	if err != nil {
 		panic("Invalid test data: " + err.Error())
 	}
+
 	return new(big.Int).SetBytes(val)
 }
 
@@ -65,7 +66,7 @@ func TestInvalidECPublicKey(t *testing.T) {
 		}
 	}()
 
-	// Invalid key
+	// Invalid key.
 	invalid := &ecdsa.PrivateKey{
 		PublicKey: ecdsa.PublicKey{
 			Curve: elliptic.P256(),
@@ -84,6 +85,7 @@ func BenchmarkECDHES_128(b *testing.B) {
 	apvData := []byte("APV")
 
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		DeriveECDHES("ID", apuData, apvData, bobKey, &aliceKey.PublicKey, 16)
 	}
@@ -94,6 +96,7 @@ func BenchmarkECDHES_192(b *testing.B) {
 	apvData := []byte("APV")
 
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		DeriveECDHES("ID", apuData, apvData, bobKey, &aliceKey.PublicKey, 24)
 	}
@@ -104,6 +107,7 @@ func BenchmarkECDHES_256(b *testing.B) {
 	apvData := []byte("APV")
 
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		DeriveECDHES("ID", apuData, apvData, bobKey, &aliceKey.PublicKey, 32)
 	}
